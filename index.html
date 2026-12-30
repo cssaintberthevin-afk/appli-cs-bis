@@ -46,7 +46,7 @@ const brut = async (fn, args) => {
   return parGs(fn, args);
 };
 // lectures gardées sur le téléphone : affichées tout de suite, puis mises à jour en arrière-plan
-const LECTURES = ['accueil2', 'table', 'comptes', 'zonesDesinfection', 'remarques', 'fiches', 'fiche', 'mouvements', 'maSignature', 'logoSdis', 'liaisons', 'kits', 'formulaire', 'fichiersCentre', 'contenuFiche', 'desinfections', 'photo', 'tables', 'planning', 'pharmacie', 'resultats', 'statistiques', 'formulairesSuivi', 'mouvementInfo'];
+const LECTURES = ['accueil2', 'annuaire', 'table', 'comptes', 'zonesDesinfection', 'remarques', 'fiches', 'fiche', 'mouvements', 'maSignature', 'logoSdis', 'liaisons', 'kits', 'formulaire', 'fichiersCentre', 'contenuFiche', 'desinfections', 'photo', 'tables', 'planning', 'pharmacie', 'resultats', 'statistiques', 'formulairesSuivi', 'mouvementInfo'];
 const cacheL = { cle: (fn, args) => 'c:' + fn + ':' + JSON.stringify(args),
   get: k => { try { const x = JSON.parse(localStorage.getItem(k) || 'null'); return x && Date.now() - x.t < 7 * 864e5 ? x : null; } catch (e) { return null; } },
   set: (k, v) => { try { const s = JSON.stringify({ t: Date.now(), v }); if (s.length > 400000) return; localStorage.setItem(k, s); } catch (e) { cacheL.vider(); } },
@@ -67,6 +67,12 @@ const P = {
   moon: 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z', sun: 'M12 3v2M12 19v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M3 12h2M19 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',
   alert: 'M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z', refresh: 'M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5', chev: 'm9 18 6-6-6-6', clock: 'M12 7v5l3 3M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z'
 };
+Object.assign(P, { tel: 'M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z',
+  mail: 'M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM22 6l-10 7L2 6', annu: 'M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2zM12 6.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM9 14h6' });
+// un lien externe peut être un numéro de téléphone (ex. : USP) : il devient tel:…
+const lienUrl = v => { const t = String(v || '').trim(); return /^\+?[\d\s.]{9,}$/.test(t) ? 'tel:' + t.replace(/[^\d+]/g, '') : t; };
+const lienOk = v => /^https?:\/\/.+\..+/.test(lienUrl(v)) || /^tel:\+?\d{9,}$/.test(lienUrl(v));
+const ouvrirLien = u => /^tel:/.test(u) ? (location.href = u) : window.open(u, '_blank');
 const Ico = ({ n, s = 20, w = 2, c = '' }) => html`<svg className=${c} width=${s} height=${s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth=${w} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d=${P[n]}/></svg>`;
 
 const Spinner = ({ t = 'Chargement…' }) => html`<div className="flex flex-col items-center justify-center gap-3 py-16 text-gray-500"><div className="w-9 h-9 rounded-full border-4 border-gray-300 border-t-pompier spin"></div><span className="text-sm font-semibold">${t}</span></div>`;
@@ -921,22 +927,38 @@ function Pharmacie({ back, moi }) {
   const [tab, setTab] = useState('sortie'), [f, setF] = useState('Tous'), [q, setQ] = useState(''), [toast, setToast] = useState(''), [vh, setVh] = useState(false);
   const pharma = d ? d.pharma : a(moi, 'pharmacie');
   const [mvts, setMvts] = useState(null), [cmd, setCmd] = useState(null), [gen, setGen] = useState(null), [ouvre, setOuvre] = useState('');
-  useEffect(() => { if (tab === 'mvt' && !mvts) api('mouvements', J()).then(setMvts).catch(e => setMvts({ erreur: e })); if (tab === 'cmd' && !cmd) api('table', J(), 'Commandes').then(setCmd).catch(e => setCmd({ erreur: e })); }, [tab]);
+  const [rec, setRec] = useState(null), [libre, setLibre] = useState(false), [busyRec, setBusyRec] = useState(false);
+  const modeS = !!d && d.mode === 'sorties';
+  const lignesDe = x => { try { return JSON.parse(x) || []; } catch (e) { return []; } };
+  const quandFr = iso => { const t = new Date(iso); return isNaN(t) ? '' : t.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }); };
+  useEffect(() => { if (tab === 'mvt' && !mvts) api('mouvements', J()).then(setMvts).catch(e => setMvts({ erreur: e })); if ((tab === 'cmd' || tab === 'recep') && !cmd) api('table', J(), 'Commandes').then(setCmd).catch(e => setCmd({ erreur: e })); }, [tab]);
+  const ouvrirRec = x => setRec({ x, note: '', lignes: lignesDe(x.Lignes).map(y => ({ nom: y.nom, cmd: Number(y.q) || 0, q: Number(y.q) || 0 })) });
+  const receptionner = async () => { setBusyRec(true); try { setCmd(await api('receptionCommande', J(), rec.x.id, rec.lignes.map(y => ({ nom: y.nom, q: y.q })), rec.note));
+      const rq = rec.lignes.filter(y => y.q < y.cmd); setToast('Commande réceptionnée.' + (rq.length ? ' Reste à commander : ' + rq.map(y => (y.cmd - y.q) + ' × ' + y.nom).join(', ') + '.' : '')); setRec(null); setMvts(null); load(); }
+    catch (e) { alert(e); } finally { setBusyRec(false); } };
   const peutCmd = pharma;
   const l = d ? d.liste.filter(x => (f === 'Tous' || (f === 'Sous le seuil' ? x.sous : x.aCommander > 0)) && x.nom.toLowerCase().includes(q.toLowerCase())) : [];
-  const tabs = [['sortie', 'Sortie'], ['recep', 'Réception'], ['stock', 'Stock'], ['mvt', 'Mouvements'], ['cmd', 'Commandes']];
-  const genererDepuis = () => setGen({ lignes: d.liste.filter(x => x.aCommander > 0).map(x => ({ nom: x.nom, stock: x.stock, q: x.aCommander })), note: '' });
+  const tabs = modeS ? [['sortie', 'Sortie'], ['recep', 'Réception'], ['mvt', 'Mouvements'], ['cmd', 'Commandes']] : [['sortie', 'Sortie'], ['recep', 'Réception'], ['stock', 'Stock'], ['mvt', 'Mouvements'], ['cmd', 'Commandes']];
+  const genererDepuis = () => setGen({ lignes: d.liste.filter(x => x.aCommander > 0).map(x => ({ nom: x.nom, stock: x.stock, sorti: x.sorti, reliquat: x.reliquat, q: x.aCommander })), note: '', q: '' });
   const creer = async () => { try { setCmd(await api('creerCommande', J(), gen.lignes.filter(x => x.q > 0), gen.note)); setGen(null); setTab('cmd'); setToast('Bon de commande créé (PDF dans le dossier « Commandes » du centre).'); } catch (x) { alert(x); } };
   const ouvrir = async x => { setOuvre(x.id); try { const r = await api('lireDocument', J(), x.PDF); if (r.lien) { window.open(r.lien, '_blank'); return; }
       const bin = atob(r.base64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
       const url = URL.createObjectURL(new Blob([u8], { type: r.mime || 'application/pdf' })), lien = document.createElement('a'); lien.href = url; lien.download = r.nom; document.body.appendChild(lien); lien.click(); lien.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
     } catch (e) { alert(e); } finally { setOuvre(''); } };
   const statutCmd = async (x, s) => { try { setCmd(await api('modifier', J(), 'Commandes', x.id, { Statut: s })); } catch (e) { alert(e); } };
-  return html`<${Page} titre="Pharmacie" sous=${pharma ? 'D’après le fichier Suivi' : 'Sortie de matériel'} back=${back} color="bg-teal-900"><${Loading} d=${d} err=${err} load=${load}><${Wrap}>
+  return html`<${Page} titre="Pharmacie" sous=${pharma ? (modeS ? 'Commande au fil des sorties' : 'D’après le fichier Suivi') : 'Sortie de matériel'} back=${back} color="bg-teal-900"><${Loading} d=${d} err=${err} load=${load}><${Wrap}>
     ${pharma && html`<div className="overflow-x-auto"><${Tabs} val=${tab} set=${setTab} items=${tabs} c="bg-teal-900"/></div>`}
     ${toast && html`<div className="rounded-xl bg-green-50 text-green-900 p-3 text-sm font-bold">${toast}</div>`}
-    ${d && (tab === 'sortie' || tab === 'recep' || !pharma) && html`<${Mouvement} key=${(pharma ? tab : 'sortie') + toast} d=${d} type=${pharma && tab === 'recep' ? 'Réception' : 'Sortie'} pharma=${pharma} fait=${(k, lg) => { setMvts(null); setToast(k + ' enregistrée : ' + lg.map(x => x.q + ' × ' + x.nom).join(', ') + '.'); load(); }}/>`}
-    ${pharma && tab === 'stock' && html`${Input({ placeholder: 'Rechercher un article', value: q, onInput: e => setQ(e.target.value) })}
+    ${pharma && tab === 'recep' && !libre && (!cmd ? html`<${Spinner}/>` : cmd.erreur ? html`<${Err} e=${cmd.erreur}/>` : html`
+      <div className="text-xs text-gray-500">Choisissez la commande arrivée : la liste commandée s’affiche, saisissez ce qui a vraiment été reçu. Ce qui manque reste à commander.</div>
+      ${cmd.filter(x => x.Statut !== 'Reçue').slice().reverse().map(x => { const lg = lignesDe(x.Lignes); return html`<${Card} key=${x.id}><div className="flex items-center gap-2"><div className="flex-1"><div className="font-bold">Commande du ${fr(x.Date)}</div><div className="text-xs text-gray-500">${x.Par} · ${lg.length} article(s)</div></div><${Pill} t=${x.Statut} c=${x.Statut === 'Envoyée' ? 'bg-amber-100 text-amber-800' : 'bg-gray-100 text-gray-700'}/></div>
+        <div className="text-xs text-gray-600 dark:text-gray-300">${lg.map(y => y.q + ' × ' + y.nom).join(' · ')}</div>
+        <${Btn} onClick=${() => ouvrirRec(x)} c="bg-teal-800">📦 Réceptionner</${Btn}></${Card}>`; })}
+      ${!cmd.some(x => x.Statut !== 'Reçue') && html`<${Vide} t="Aucune commande en attente de livraison."/>`}
+      ${!modeS && html`<button onClick=${() => setLibre(true)} className="h-11 rounded-xl border-2 border-gray-300 dark:border-gray-600 font-bold text-sm">Réception hors commande</button>`}`)}
+    ${pharma && tab === 'recep' && libre && html`<button onClick=${() => setLibre(false)} className="text-sm font-bold text-gray-500 self-start">← Réception d’une commande</button>`}
+    ${d && (tab === 'sortie' || (tab === 'recep' && libre && !modeS) || !pharma) && html`<${Mouvement} key=${(pharma ? tab : 'sortie') + toast} d=${d} type=${pharma && tab === 'recep' ? 'Réception' : 'Sortie'} pharma=${pharma} fait=${(k, lg) => { setMvts(null); setToast(k + ' enregistrée : ' + lg.map(x => x.q + ' × ' + x.nom).join(', ') + '.'); load(); }}/>`}
+    ${pharma && !modeS && tab === 'stock' && html`${Input({ placeholder: 'Rechercher un article', value: q, onInput: e => setQ(e.target.value) })}
       ${Chips({ val: f, set: setF, items: d && d.voitCommande ? ['Tous', 'Sous le seuil', 'À commander'] : ['Tous', 'Sous le seuil'] })}
       ${!inv ? html`<button onClick=${() => setInv({})} className="h-11 rounded-xl border-2 border-teal-800 text-teal-800 dark:text-teal-300 dark:border-teal-300 font-black text-sm">📋 Faire un inventaire</button>`
         : html`<div className="sticky top-2 z-10 rounded-2xl bg-teal-900 text-white p-3 flex items-center gap-2 shadow-lg"><div className="flex-1 text-sm"><b>Inventaire en cours</b><span className="block text-xs text-white/80">Saisissez les quantités comptées · ${Object.keys(inv).length} modifiée(s)</span></div>
@@ -955,7 +977,10 @@ function Pharmacie({ back, moi }) {
         return html`<${Card} key=${x.id}><div className="flex items-center gap-2"><div className="flex-1"><div className="font-bold">Commande du ${fr(x.Date)}</div><div className="text-xs text-gray-500">${x.Par} · ${lg.length} article(s)</div></div><${Pill} t=${x.Statut} c=${x.Statut === 'Reçue' ? 'bg-green-100 text-green-800' : x.Statut === 'Envoyée' ? 'bg-amber-100 text-amber-800' : 'bg-gray-100 text-gray-700'}/></div>
           <div className="text-xs text-gray-600 dark:text-gray-300">${lg.map(y => y.q + ' × ' + y.nom).join(' · ')}</div>
           <div className="flex gap-2"><button onClick=${() => ouvrir(x)} className="flex-1 h-9 rounded-xl border-2 border-teal-800 text-teal-800 dark:text-teal-300 text-xs font-bold">${ouvre === x.id ? 'Ouverture…' : 'Bon de commande (PDF)'}</button>
-          ${peutCmd && ['Envoyée', 'Reçue'].map(s => html`<button key=${s} onClick=${() => statutCmd(x, s)} className=${'h-9 px-3 rounded-xl border-2 text-xs font-bold ' + (x.Statut === s ? 'bg-teal-800 border-teal-800 text-white' : '')}>${s}</button>`)}</div></${Card}>`; }) : html`<${Vide} t="Aucune commande pour l’instant."/>`}
+          ${peutCmd && x.Statut !== 'Reçue' && html`<button onClick=${() => statutCmd(x, x.Statut === 'Envoyée' ? 'À envoyer' : 'Envoyée')} className=${'h-9 px-3 rounded-xl border-2 text-xs font-bold ' + (x.Statut === 'Envoyée' ? 'bg-teal-800 border-teal-800 text-white' : '')}>Envoyée</button>
+            <button onClick=${() => ouvrirRec(x)} className="h-9 px-3 rounded-xl border-2 border-teal-800 bg-teal-800 text-white text-xs font-bold">Réceptionner</button>`}</div>
+          ${x.Statut === 'Reçue' && lignesDe(x.Reliquat).length > 0 && html`<div className="rounded-xl bg-amber-50 dark:bg-amber-950 text-amber-900 dark:text-amber-200 p-2 text-xs"><b>Reliquat</b> (reproposé à la commande suivante) : ${lignesDe(x.Reliquat).map(y => y.q + ' × ' + y.nom).join(' · ')}</div>`}
+          ${x.Statut === 'Reçue' && x['Reçu le'] && html`<div className="text-[11px] text-gray-500">Réceptionnée le ${quandFr(x['Reçu le'])}</div>`}</${Card}>`; }) : html`<${Vide} t="Aucune commande pour l’instant."/>`}
       ${cmd.some(x => x.Statut === 'Reçue') && html`<button onClick=${() => setVh(!vh)} className="text-sm font-bold text-gray-500 self-center">${vh ? '← Commandes en cours' : 'Historique (' + cmd.filter(x => x.Statut === 'Reçue').length + ' reçue(s))'}</button>`}`)}
   </${Wrap}></${Loading}>
   ${edit && html`<${Sheet} titre=${edit.nom} close=${() => !busyInv && setEdit(null)}>
@@ -964,10 +989,19 @@ function Pharmacie({ back, moi }) {
       <input type="number" inputMode="numeric" min="0" value=${edit[k]} onInput=${e => setEdit({ ...edit, [k]: e.target.value })} className="h-12 rounded-xl border-2 border-gray-200 dark:border-gray-700 text-center font-black text-lg bg-white dark:bg-gray-900"/></label>`)}</div>
     <div className="text-xs text-gray-500">Alerte « sous le seuil » quand le stock est inférieur ou égal au seuil. La commande proposée complète jusqu’au niveau cible.</div>
     <${Btn} onClick=${() => { const o = d.liste.find(y => y.nom === edit.nom) || {}, ch = { nom: edit.nom }; ['stock', 'seuil', 'cible'].forEach(k => { if (String(num(edit[k])) !== String(o[k] === null || o[k] === undefined ? '' : o[k])) ch[k] = num(edit[k]); }); sauverInv(Object.keys(ch).length > 1 ? [ch] : []); }} c="bg-teal-900" disabled=${busyInv}>${busyInv ? 'Enregistrement…' : 'Enregistrer'}</${Btn}></${Sheet}>`}
+  ${rec && html`<${Sheet} titre=${'Réception · commande du ' + fr(rec.x.Date)} close=${() => !busyRec && setRec(null)}>
+    <div className="text-xs text-gray-500">Par défaut, tout est reçu. Corrigez les quantités réellement arrivées : ce qui manque reste à commander.</div>
+    <div className="flex flex-col divide-y divide-gray-100 dark:divide-gray-800 max-h-[48vh] overflow-y-auto rounded-2xl border border-gray-200 dark:border-gray-700">${rec.lignes.map((y, i) => html`<div key=${y.nom} className="flex items-center gap-2 px-3 py-2"><span className="flex-1 text-sm font-semibold">${y.nom}
+      <span className=${'block text-[11px] font-normal ' + (y.q < y.cmd ? 'text-amber-700 font-bold' : 'text-gray-500')}>commandé ${y.cmd}${y.q < y.cmd ? ' · reliquat ' + (y.cmd - y.q) : y.q > y.cmd ? ' · ' + (y.q - y.cmd) + ' en plus' : ''}</span></span>
+      ${Stepper({ q: y.q, set: v => setRec({ ...rec, lignes: rec.lignes.map((z, j) => j === i ? { ...z, q: v } : z) }) })}</div>`)}</div>
+    ${Area({ placeholder: 'Remarque (facultatif) : colis abîmé, article remplacé…', value: rec.note, onInput: e => setRec({ ...rec, note: e.target.value }) })}
+    <${Btn} onClick=${receptionner} c="bg-teal-800" disabled=${busyRec}>${busyRec ? 'Enregistrement…' : rec.lignes.some(y => y.q < y.cmd) ? 'Valider la réception (reliquat de ' + rec.lignes.filter(y => y.q < y.cmd).length + ' article(s))' : 'Valider la réception complète'}</${Btn}></${Sheet}>`}
   ${gen && html`<${Sheet} titre="Générer la commande" close=${() => setGen(null)}>
-    <div className="text-xs text-gray-500">Quantités proposées : niveau cible − stock. Modifiez si besoin.</div>
-    <div className="flex flex-col divide-y divide-gray-100 dark:divide-gray-800 max-h-[45vh] overflow-y-auto rounded-2xl border border-gray-200 dark:border-gray-700">${gen.lignes.map((x, i) => html`<div key=${x.nom} className="flex items-center gap-2 px-3 py-2"><span className="flex-1 text-sm font-semibold">${x.nom}<span className="block text-[11px] text-gray-500 font-normal">stock ${x.stock === null ? '—' : x.stock}</span></span>${Stepper({ q: x.q, set: v => setGen({ ...gen, lignes: gen.lignes.map((y, j) => j === i ? { ...y, q: v } : y) }) })}</div>`)}
-      ${!gen.lignes.length && html`<div className="p-4 text-sm text-gray-500">Aucun article sous le seuil.</div>`}</div>
+    <div className="text-xs text-gray-500">${modeS ? 'Quantités proposées : ce qui est sorti depuis ' + (d.depuisCommande ? 'la dernière commande' : 'le passage à ce mode') + ' (' + quandFr(d.depuis) + '), plus les reliquats. Augmentez ou réduisez si besoin (erreur, besoin en plus).' : 'Quantités proposées : niveau cible − stock. Augmentez ou réduisez si besoin.'}</div>
+    <div className="flex flex-col divide-y divide-gray-100 dark:divide-gray-800 max-h-[45vh] overflow-y-auto rounded-2xl border border-gray-200 dark:border-gray-700">${gen.lignes.map((x, i) => html`<div key=${x.nom} className="flex items-center gap-2 px-3 py-2"><span className="flex-1 text-sm font-semibold">${x.nom}<span className="block text-[11px] text-gray-500 font-normal">${modeS ? (x.sorti !== undefined ? 'sorti ' + (x.sorti || 0) + (x.reliquat ? ' · reliquat ' + x.reliquat : '') : 'ajouté') : 'stock ' + (x.stock === null || x.stock === undefined ? '—' : x.stock)}</span></span>${Stepper({ q: x.q, set: v => setGen({ ...gen, lignes: gen.lignes.map((y, j) => j === i ? { ...y, q: v } : y) }) })}</div>`)}
+      ${!gen.lignes.length && html`<div className="p-4 text-sm text-gray-500">${modeS ? 'Rien n’est sorti depuis la dernière commande.' : 'Aucun article sous le seuil.'}</div>`}</div>
+    ${Input({ placeholder: '+ Ajouter un article à la commande', value: gen.q, onInput: e => setGen({ ...gen, q: e.target.value }) })}
+    ${gen.q.trim().length > 1 && html`<div className="flex flex-wrap gap-2">${d.liste.filter(x => !gen.lignes.some(y => y.nom === x.nom) && sansAcc(x.nom).includes(sansAcc(gen.q.trim()))).slice(0, 8).map(x => html`<button key=${x.nom} onClick=${() => setGen({ ...gen, q: '', lignes: [...gen.lignes, { nom: x.nom, stock: x.stock, q: 1 }] })} className="px-3 py-2 rounded-xl bg-teal-50 dark:bg-teal-950 text-teal-900 dark:text-teal-200 text-sm font-bold">+ ${x.nom}</button>`)}</div>`}
     ${Area({ placeholder: 'Remarque pour la commande (facultatif)', value: gen.note, onInput: e => setGen({ ...gen, note: e.target.value }) })}
     <${Btn} onClick=${creer} c="bg-teal-900" disabled=${!gen.lignes.some(x => x.q > 0)}>Créer le bon de commande (PDF)</${Btn}></${Sheet}>`}
   </${Page}>`;
@@ -1405,6 +1439,28 @@ function Statistiques({ back }) {
 }
 
 // ---------- organigramme ----------
+// ---------- annuaire : nom, prénom, équipe, téléphone et mail de chacun ----------
+function Annuaire({ back }) {
+  const [l, , err, load] = useLoad('annuaire');
+  const [q, setQ] = useState(''), [eq, setEq] = useState('Toutes');
+  const v = (l || []).filter(x => (eq === 'Toutes' || 'Équipe ' + x.equipe === eq) && sansAcc(x.prenom + ' ' + x.nom + ' ' + x.email + ' ' + x.tel).includes(sansAcc(q)));
+  const telHref = t => 'tel:' + String(t).replace(/[^\d+]/g, '');
+  return html`<${Page} titre="Annuaire" sous="Le personnel du centre" back=${back} color="bg-sky-800"><${Loading} d=${l} err=${err} load=${load}><${Wrap}>
+    ${Input({ placeholder: 'Rechercher un nom, un mail, un numéro', value: q, onInput: e => setQ(e.target.value) })}
+    ${Chips({ val: eq, set: setEq, items: ['Toutes', 'Équipe 1', 'Équipe 2', 'Équipe 3', 'Équipe 4'] })}
+    ${l && html`<div className="text-xs font-bold text-gray-500">${v.length} personne${v.length > 1 ? 's' : ''}</div>`}
+    ${v.map(x => html`<${Card} key=${x.id}><div className="flex items-center gap-3">
+      <span className="w-11 h-11 shrink-0 rounded-full bg-sky-100 text-sky-900 dark:bg-sky-900 dark:text-sky-100 flex items-center justify-center font-title font-black">${(x.prenom[0] || '') + (x.nom[0] || '')}</span>
+      <div className="flex-1 min-w-0"><div className="font-bold truncate">${x.prenom} ${x.nom}</div>
+        <div className="text-xs text-gray-500 truncate">${[x.equipe ? 'Équipe ' + x.equipe : '', x.tel].filter(Boolean).join(' · ') || 'Pas de numéro'}</div>
+        ${x.email && html`<div className="text-xs text-gray-500 truncate">${x.email}</div>`}</div>
+      ${x.tel && html`<a href=${telHref(x.tel)} aria-label=${'Appeler ' + x.prenom + ' ' + x.nom} className="w-11 h-11 shrink-0 rounded-xl bg-green-600 text-white flex items-center justify-center active:scale-95 transition"><${Ico} n="tel"/></a>`}
+      ${x.email && html`<a href=${'mailto:' + x.email} aria-label=${'Écrire à ' + x.prenom + ' ' + x.nom} className="w-11 h-11 shrink-0 rounded-xl bg-sky-700 text-white flex items-center justify-center active:scale-95 transition"><${Ico} n="mail"/></a>`}</div></${Card}>`)}
+    ${l && !v.length && html`<${Vide} t="Personne ne correspond à la recherche."/>`}
+    <div className="text-xs text-gray-500 text-center">Les numéros et les adresses se renseignent dans Paramétrage › Comptes (administrateur).</div>
+  </${Wrap}></${Loading}></${Page}>`;
+}
+
 function Organigramme({ back }) {
   const [c, , err, load] = useLoad('comptes');
   const [p] = useLoad('planning');
@@ -1472,14 +1528,18 @@ function Parametrage({ back, moi }) {
   const toggleQualif = async (x, q) => { const qualifs = (x.qualifs || []).includes(q) ? x.qualifs.filter(y => y !== q) : [...(x.qualifs || []), q]; setC(c.map(y => y.id === x.id ? { ...y, qualifs } : y)); try { setC(await api('majCompte', J(), x.id, { qualifs })); } catch (e) { alert(e); } };
   const majEquipe = async (x, v) => { setC(c.map(y => y.id === x.id ? { ...y, equipe: v } : y)); try { setC(await api('majCompte', J(), x.id, { equipe: v })); } catch (e) { alert(e); } };
   const majEmail = async (x, v) => { try { setC(await api('majCompte', J(), x.id, { email: v })); } catch (e) { alert(e); } };
+  const majTel = async (x, v) => { try { setC(await api('majCompte', J(), x.id, { tel: v })); } catch (e) { alert(e); } };
+  const [ph, setPh] = useState(null);
+  useEffect(() => { if (tab === 'pharma' && !ph) api('pharmaReglage', J()).then(setPh).catch(setErr); }, [tab]);
+  const majPh = async m => { try { setPh(await api('majPharmaMode', J(), m)); } catch (e) { alert(e); } };
   const majFmpa = async (x, v) => { setC(c.map(y => y.id === x.id ? { ...y, fmpa: v } : y)); try { setC(await api('majCompte', J(), x.id, { fmpa: v })); } catch (e) { alert(e); } };
   const [li, setLi] = useState(null);
   useEffect(() => { if (tab === 'fichiers' && !li) api('table', J(), 'Liens').then(setLi).catch(() => setLi([])); }, [tab]);
   const [nl, setNl] = useState(null);
-  const ajLien = async () => { try { setLi(await api('ajouter', J(), 'Liens', { Nom: nl.Nom.trim(), URL: nl.URL.trim(), Logo: (nl.Logo || '').trim(), Ordre: String((li || []).reduce((m, x) => Math.max(m, Number(x.Ordre) || 0), 0) + 1) })); setNl(null); } catch (e) { alert(e); } };
+  const ajLien = async () => { try { setLi(await api('ajouter', J(), 'Liens', { Nom: nl.Nom.trim(), URL: lienUrl(nl.URL), Logo: (nl.Logo || '').trim(), Ordre: String((li || []).reduce((m, x) => Math.max(m, Number(x.Ordre) || 0), 0) + 1) })); setNl(null); } catch (e) { alert(e); } };
   const supLien = async l => { if (!confirm('Retirer le lien « ' + l.Nom + ' » de l’accueil ?')) return; try { setLi(await api('supprimer', J(), 'Liens', l.id)); } catch (e) { alert(e); } };
-  const majLien = async (l, v) => { try { setLi(await api('modifier', J(), 'Liens', l.id, { URL: v.trim() })); } catch (e) { alert(e); } };
-  const tabs = [['roles', 'Rôles'], ['qualifs', 'Qualifications'], ['comptes', 'Comptes'], ['fonctions', 'Fonctions'], ['fiches', 'Fiches'], ['check', 'Check-list'], ['fichiers', 'Fichiers'], ['mails', 'Mails']];
+  const majLien = async (l, v) => { try { setLi(await api('modifier', J(), 'Liens', l.id, { URL: lienUrl(v) })); } catch (e) { alert(e); } };
+  const tabs = [['roles', 'Rôles'], ['qualifs', 'Qualifications'], ['comptes', 'Comptes'], ['fonctions', 'Fonctions'], ['fiches', 'Fiches'], ['check', 'Check-list'], ['fichiers', 'Fichiers'], ['pharma', 'Pharmacie'], ['mails', 'Mails']];
   const [fc, setFc] = useState(null);
   useEffect(() => { if (tab === 'fichiers' && !fc) api('fichiersCentre', J()).then(setFc).catch(setErr); }, [tab]);
   const btnAjout = html`<${Btn} onClick=${() => setNc({ prenom: '', nom: '', equipe: '', code: '' })} c="bg-gray-700">+ Ajouter une personne</${Btn}>`;
@@ -1487,6 +1547,13 @@ function Parametrage({ back, moi }) {
     <div className="flex gap-1 overflow-x-auto p-1 rounded-2xl bg-white dark:bg-gray-800">${tabs.map(([k, t]) => html`<button key=${k} onClick=${() => setTab(k)} className=${'px-3 h-10 rounded-xl text-sm font-bold whitespace-nowrap ' + (tab === k ? 'bg-gray-700 text-white' : '')}>${t}</button>`)}</div>
     ${err && html`<${Err} e=${err}/>`}
     ${tab === 'mails' && html`<${MailsParam}/>`}
+    ${tab === 'pharma' && (!ph ? html`<${Spinner}/>` : html`<div className="text-xs text-gray-500">Mode de commande de la pharmacie, pour tout le centre.</div>
+      ${[['minmax', 'Mini / maxi', 'Le stock est suivi dans le fichier Suivi. Quand un article passe sous son seuil, la commande proposée complète jusqu’au niveau cible. Les réceptions mettent le stock à jour.'],
+        ['sorties', 'Remplacer les sorties', 'Pas de gestion de stock. La commande proposée reprend tout ce qui est sorti depuis la dernière commande, plus les reliquats des livraisons incomplètes. L’onglet Stock et l’alerte de seuil disparaissent.']].map(([k, t, e]) => html`<button key=${k} onClick=${() => ph.mode !== k && majPh(k)} className=${'text-left p-4 rounded-2xl border-2 flex gap-3 transition ' + (ph.mode === k ? 'border-teal-700 bg-teal-50 dark:bg-teal-950' : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800')}>
+        <span className=${'mt-1 w-5 h-5 rounded-full border-2 shrink-0 ' + (ph.mode === k ? 'border-teal-700 bg-teal-700 ring-4 ring-teal-100 dark:ring-teal-900' : 'border-gray-300')}></span>
+        <span><span className="block font-black">${t}</span><span className="block text-sm text-gray-600 dark:text-gray-300 mt-1">${e}</span></span></button>`)}
+      ${ph.mode === 'sorties' && ph.depuis && html`<div className="text-xs text-gray-500">Mode actif depuis le ${new Date(ph.depuis).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })} : la première commande reprend les sorties depuis cette date.</div>`}
+      <div className="rounded-xl bg-gray-100 dark:bg-gray-800 p-3 text-xs text-gray-600 dark:text-gray-300">Dans les deux modes : à la commande, chaque quantité proposée peut être augmentée ou réduite ; à la réception, la liste commandée s’affiche, on saisit ce qui est vraiment arrivé et ce qui manque est reproposé à la commande suivante.</div>`)}
     ${tab === 'roles' && (!c ? html`<${Spinner}/>` : html`${btnAjout}${Input({ placeholder: 'Rechercher un nom', value: q, onInput: e => setQ(e.target.value) })}
       <div className="overflow-x-auto rounded-2xl bg-white dark:bg-gray-800 shadow-sm"><table className="text-xs border-collapse"><thead><tr><th className="sticky left-0 bg-gray-800 text-white p-2 text-left min-w-[130px]">Personnel ↓ · Rôle →</th>${ROLES.map(([t]) => html`<th key=${t} className="bg-gray-800 text-white p-1 font-bold w-20 align-bottom">${t}</th>`)}</tr></thead>
         <tbody>${c.filter(x => (x.prenom + ' ' + x.nom).toLowerCase().includes(q.toLowerCase())).map(x => html`<tr key=${x.id} className="border-t border-gray-100 dark:border-gray-700"><td className="sticky left-0 bg-white dark:bg-gray-800 p-2 font-bold whitespace-nowrap">${x.prenom} ${x.nom}</td>${ROLES.map(([t, k]) => html`<td key=${t} className="text-center p-1"><button onClick=${() => toggleRole(x, k)} className=${'w-8 h-8 rounded-lg border-2 ' + (aRole(x, k) ? 'bg-sapin border-sapin text-white' : 'border-gray-300')}>${aRole(x, k) ? '✓' : ''}</button></td>`)}</tr>`)}</tbody></table></div>`)}
@@ -1499,19 +1566,20 @@ function Parametrage({ back, moi }) {
     ${tab === 'fichiers' && (!fc ? html`<${Spinner}/>` : html`<div className="text-xs text-gray-500">L’appli ne recopie pas les données du centre : elle lit et remplit ces fichiers. Les kits, le matériel et les stocks se gèrent donc ici.</div>
       ${fc.map(x => html`<a key=${x.u} href=${x.u} target="_blank" className="flex items-center gap-3 p-4 rounded-2xl bg-white dark:bg-gray-800 shadow-sm"><span className="w-10 h-10 rounded-xl bg-green-600 text-white flex items-center justify-center font-black">▦</span><span className="flex-1 font-bold text-sm">${x.t}</span><${Ico} n="chev" c="text-gray-400"/></a>`)}
       <div className="flex items-center gap-2 mt-2"><div className="flex-1 text-xs font-black text-gray-500">LIENS EXTERNES (ACCUEIL)</div>${li && html`<button onClick=${() => setNl({ Nom: '', URL: 'https://', Logo: '' })} className="h-9 px-3 rounded-xl bg-gray-700 text-white text-xs font-black">+ Ajouter un lien</button>`}</div>
-      ${(li || []).slice().sort((x, y) => Number(x.Ordre) - Number(y.Ordre)).map(l => html`<${Card} key=${l.id}><div className="flex items-center gap-2"><input defaultValue=${l.Nom} onBlur=${async e => { const v = e.target.value.trim(); if (v && v !== l.Nom) try { setLi(await api('modifier', J(), 'Liens', l.id, { Nom: v })); } catch (x) { alert(x); } }} aria-label="Nom du lien" className="flex-1 min-w-0 h-9 rounded-xl bg-transparent font-bold text-sm px-1 border border-transparent focus:border-gray-300"/><button onClick=${() => supLien(l)} aria-label="Retirer" className="h-9 w-9 rounded-xl border-2 border-red-600 text-red-600 font-black">✕</button></div><input defaultValue=${l.URL} onBlur=${e => e.target.value.trim() !== l.URL && majLien(l, e.target.value)} placeholder="Adresse du site https://…" className="h-10 rounded-xl border border-gray-200 dark:border-gray-700 bg-transparent px-3 text-sm"/>
+      ${(li || []).slice().sort((x, y) => Number(x.Ordre) - Number(y.Ordre)).map(l => html`<${Card} key=${l.id}><div className="flex items-center gap-2"><input defaultValue=${l.Nom} onBlur=${async e => { const v = e.target.value.trim(); if (v && v !== l.Nom) try { setLi(await api('modifier', J(), 'Liens', l.id, { Nom: v })); } catch (x) { alert(x); } }} aria-label="Nom du lien" className="flex-1 min-w-0 h-9 rounded-xl bg-transparent font-bold text-sm px-1 border border-transparent focus:border-gray-300"/><button onClick=${() => supLien(l)} aria-label="Retirer" className="h-9 w-9 rounded-xl border-2 border-red-600 text-red-600 font-black">✕</button></div><input defaultValue=${l.URL} onBlur=${e => e.target.value.trim() !== l.URL && majLien(l, e.target.value)} placeholder="Adresse du site https://… ou numéro de téléphone" className="h-10 rounded-xl border border-gray-200 dark:border-gray-700 bg-transparent px-3 text-sm"/>
         <input defaultValue=${l.Logo || ''} onBlur=${async e => { if (e.target.value.trim() !== (l.Logo || '')) try { setLi(await api('modifier', J(), 'Liens', l.id, { Logo: e.target.value.trim() })); } catch (x) { alert(x); } }} placeholder="Logo : adresse d’une image (facultatif)" className="h-10 rounded-xl border border-gray-200 dark:border-gray-700 bg-transparent px-3 text-sm"/></${Card}>`)}
       ${li && !li.length && html`<div className="text-xs text-gray-500">Les liens apparaissent après la première ouverture de l’accueil.</div>`}`)}
     ${nl && html`<${Sheet} titre="Nouveau lien externe" close=${() => setNl(null)}>
       ${Input({ placeholder: 'Nom affiché (ex. : Intranet SDIS)', value: nl.Nom, onInput: e => setNl({ ...nl, Nom: e.target.value }) })}
-      ${Input({ placeholder: 'Adresse du site https://…', type: 'url', inputMode: 'url', value: nl.URL, onInput: e => setNl({ ...nl, URL: e.target.value }) })}
+      ${Input({ placeholder: 'Adresse du site https://… ou numéro de téléphone', inputMode: 'url', value: nl.URL, onInput: e => setNl({ ...nl, URL: e.target.value }) })}
       ${Input({ placeholder: 'Logo : adresse d’une image (facultatif)', value: nl.Logo, onInput: e => setNl({ ...nl, Logo: e.target.value }) })}
-      <div className="text-xs text-gray-500">Sans logo, l’icône du site est affichée automatiquement.</div>
-      <${Btn} onClick=${ajLien} c="bg-gray-700" disabled=${!nl.Nom.trim() || !/^https?:\/\/.+\..+/.test(nl.URL.trim())}>Ajouter à l’accueil</${Btn}></${Sheet}>`}
+      <div className="text-xs text-gray-500">Sans logo, l’icône du site est affichée automatiquement. Un numéro de téléphone (ex. : 02 43 00 00 00) devient un bouton d’appel.</div>
+      <${Btn} onClick=${ajLien} c="bg-gray-700" disabled=${!nl.Nom.trim() || !lienOk(nl.URL)}>Ajouter à l’accueil</${Btn}></${Sheet}>`}
     ${tab === 'comptes' && (!c ? html`<${Spinner}/>` : html`${btnAjout}
-      <div className="text-xs text-gray-500">Le code (matricule) se saisit dans l’onglet Comptes du tableur, colonne D. L’adresse mail sert aux mails des comptes rendus.</div>
+      <div className="text-xs text-gray-500">Le code (matricule) se saisit dans l’onglet Comptes du tableur, colonne D. L’adresse mail sert aux mails ; le mail et le téléphone apparaissent dans l’Annuaire.</div>
       ${c.map(x => html`<${Card} key=${x.id}><div className="flex items-center gap-2"><div className="flex-1"><div className="font-bold">${x.prenom} ${x.nom}</div><div className="text-xs text-gray-500">${x.id}${x.equipe ? ' · équipe ' + x.equipe : ''}</div></div>${x.aCode === false && html`<${Pill} t="code à saisir" c="bg-amber-100 text-amber-800"/>`}</div>
-        <input defaultValue=${x.email} onBlur=${e => e.target.value !== x.email && majEmail(x, e.target.value)} placeholder="adresse mail" className="h-10 rounded-xl border border-gray-200 dark:border-gray-700 bg-transparent px-3 text-sm"/>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2"><input defaultValue=${x.email} onBlur=${e => e.target.value !== x.email && majEmail(x, e.target.value)} placeholder="adresse mail" type="email" inputMode="email" className="h-10 rounded-xl border border-gray-200 dark:border-gray-700 bg-transparent px-3 text-sm"/>
+        <input defaultValue=${x.tel || ''} key=${'t' + (x.tel || '')} onBlur=${e => e.target.value !== (x.tel || '') && majTel(x, e.target.value)} placeholder="téléphone (annuaire)" type="tel" inputMode="tel" className="h-10 rounded-xl border border-gray-200 dark:border-gray-700 bg-transparent px-3 text-sm"/></div>
         <div className="flex items-center gap-2"><span className="text-xs font-bold text-gray-500">Groupe FMPA</span>${['GR1', 'GR2', ''].map(g => html`<button key=${g || 'x'} onClick=${() => majFmpa(x, g)} className=${'h-8 px-3 rounded-lg border-2 text-xs font-black ' + ((x.fmpa || '') === g ? 'bg-orange-600 border-orange-600 text-white' : 'border-gray-200 dark:border-gray-600')}>${g || 'Aucun'}</button>`)}</div></${Card}>`)}`)}
     ${tab === 'fonctions' && (!fo ? html`<${Spinner}/>` : html`<div className="text-xs text-gray-500">Une fonction masquée disparaît de l’accueil pour tout le monde. Ses données sont gardées.</div>${fo.filter(x => x.Fonction).slice().sort((p, q) => p.Fonction.localeCompare(q.Fonction, 'fr')).map(x => { const on = String(x['Affichée']).toUpperCase() !== 'NON';
       return html`<button key=${x.Fonction} onClick=${async () => { try { setFo(await api('modifier', J(), 'Fonctions', x.Fonction, { Affichée: on ? 'NON' : 'OUI' })); } catch (e) { alert(e); } }} className="flex items-center justify-between p-4 rounded-2xl bg-white dark:bg-gray-800"><span className="font-bold">${x.Fonction}</span><span className=${'w-12 h-7 rounded-full relative ' + (on ? 'bg-sapin' : 'bg-gray-300')}><span className="absolute top-1 w-5 h-5 rounded-full bg-white transition-all" style=${{ left: on ? '24px' : '4px' }}></span></span></button>`; })}`)}
@@ -1546,6 +1614,7 @@ function Parametrage({ back, moi }) {
 // ---------- accueil (tuiles, ordre alphabétique, Paramétrage en bas à droite) ----------
 const TUILES = [
   ['Amicale', 'amicale', 'M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8', '#5b2177'],
+  ['Annuaire', 'annuaire', P.annu, '#0369a1'],
   ['Anomalies', 'remarques', P.msg, '#475569'],
   ['Comité de centre', 'comite', 'M3 21h18M5 21V10l7-5 7 5v11M9 21v-6h6v6', '#1e3a8a'],
   ['Désinfection', 'desinf', 'M12 2.7s7 7.3 7 12.3a7 7 0 0 1-14 0c0-5 7-12.3 7-12.3z', '#0d9488'],
@@ -1588,7 +1657,7 @@ const Bandeau = ({ items, go, moi }) => {
 // TEST : pastille « OK » sur les fonctions validées (à retirer après la phase de test)
 const OK_TEST = [], OK_LIENS = false; // pastilles « OK » de la phase de test : retirées
 const PastilleOK = () => html`<span className="absolute -bottom-1.5 -left-1.5 h-[18px] px-1.5 rounded-full bg-green-600 text-white text-[10px] font-black flex items-center ring-2 ring-white dark:ring-gray-900">OK</span>`;
-const SECTIONS = [['Institution', ['amicale', 'comite', 'organi', 'planning', 'tta']], ['VSSUAP', ['desinf', 'approf', 'pharma', 'kits', 'mch']], ['FMPA', ['manoeuvres', 'formateur', 'form_ppabe', 'form_inc']],
+const SECTIONS = [['Institution', ['amicale', 'annuaire', 'comite', 'organi', 'planning', 'tta']], ['VSSUAP', ['desinf', 'approf', 'pharma', 'kits', 'mch']], ['FMPA', ['manoeuvres', 'formateur', 'form_ppabe', 'form_inc']],
   ['Garde', ['pdg', 'poste', 'fiches', 'liaison', 'taches', 'remarques']], ['Véhicule', ['entretien']], ['Habillement', ['habill']]];
 function Accueil({ moi, go, logout, dark, setDark }) {
   const [d, , err, load] = useLoad('accueil2');
@@ -1626,8 +1695,8 @@ function Accueil({ moi, go, logout, dark, setDark }) {
       ${d && d.liens && (d.liens.length > 0 || (admin && d.drive)) && (!d.fonctions || d.fonctions['Liens externes'] !== false) && html`<section>
         <div className="flex items-center gap-2 mb-3 px-1"><span className="text-xs font-black tracking-wider text-gray-500 dark:text-gray-400 uppercase">Liens externes</span><span className="flex-1 h-px bg-gray-300/70 dark:bg-gray-700"></span></div>
         <div className="grid grid-cols-4 sm:grid-cols-6 gap-x-2 gap-y-4">${admin && d.drive && html`<button onClick=${() => window.open(d.drive, '_blank')} className="flex flex-col items-center gap-1.5 active:scale-95 transition"><span className="w-16 h-16 rounded-[20px] bg-white border border-gray-200 flex items-center justify-center shadow-lg"><svg width="34" height="30" viewBox="0 0 87 78"><path d="M6.6 66.9l3.9 6.7c.8 1.4 1.9 2.5 3.2 3.3L27.5 53H0c0 1.6.4 3.1 1.2 4.5z" fill="#0066da"/><path d="M43.7 25L29.9 1.1c-1.3.8-2.4 1.9-3.2 3.3L1.2 48.5C.4 49.9 0 51.4 0 53h27.5z" fill="#00ac47"/><path d="M73.6 76.9c1.3-.8 2.4-1.9 3.2-3.3l1.6-2.8 7.7-13.3c.8-1.4 1.2-2.9 1.2-4.5H59.8l5.9 11.5z" fill="#ea4335"/><path d="M43.7 25L57.5 1.1C56.1.3 54.6 0 53 0H34.4c-1.6 0-3.1.4-4.5 1.1z" fill="#00832d"/><path d="M59.8 53H27.5L13.7 76.9c1.4.8 2.9 1.1 4.5 1.1h51c1.6 0 3.1-.4 4.5-1.1z" fill="#2684fc"/><path d="M73.4 26.5L60.7 4.5c-.8-1.4-1.9-2.5-3.2-3.3L43.7 25l16.1 28h27.5c0-1.6-.4-3.1-1.2-4.5z" fill="#ffba00"/></svg></span><span className="text-[11px] font-bold text-center leading-tight">Drive du centre</span></button>`}${d.liens.map(l => { const hote = (() => { try { return new URL(l.URL).hostname; } catch (e) { return ''; } })();
-          return html`<button key=${l.id} onClick=${() => l.URL ? window.open(l.URL, '_blank') : alert('Le lien ' + l.Nom + ' n’est pas encore renseigné (Paramétrage › Fichiers).')} className=${'flex flex-col items-center gap-1.5 active:scale-95 transition ' + (l.URL ? '' : 'opacity-50')}>
-            <span className="relative w-16 h-16"><span className="w-16 h-16 rounded-[20px] bg-white flex items-center justify-center shadow-md border border-gray-200 overflow-hidden">${l.Logo ? html`<img src=${l.Logo} alt="" className="w-12 h-12 object-contain"/>` : /syope/i.test(l.Nom) ? html`<span className="w-full h-full flex items-center justify-center" style=${{ background: 'linear-gradient(135deg,#0b3d91,#1f8ef1)' }}><span className="font-title font-black text-white text-[13px] tracking-tight">SYOPE</span></span>` : hote ? html`<img src=${'https://www.google.com/s2/favicons?domain=' + hote + '&sz=128'} alt="" className="w-10 h-10 object-contain"/>` : html`<span className="font-title font-black text-xl text-nuit">${l.Nom.slice(0, 2)}</span>`}</span>${OK_LIENS && l.URL && html`<${PastilleOK}/>`}</span>
+          return html`<button key=${l.id} onClick=${() => l.URL ? ouvrirLien(l.URL) : alert('Le lien ' + l.Nom + ' n’est pas encore renseigné (Paramétrage › Fichiers).')} className=${'flex flex-col items-center gap-1.5 active:scale-95 transition ' + (l.URL ? '' : 'opacity-50')}>
+            <span className="relative w-16 h-16"><span className="w-16 h-16 rounded-[20px] bg-white flex items-center justify-center shadow-md border border-gray-200 overflow-hidden">${l.Logo ? html`<img src=${l.Logo} alt="" className="w-12 h-12 object-contain"/>` : /^tel:/.test(l.URL) ? html`<span className="w-full h-full flex items-center justify-center bg-green-600 text-white"><${Ico} n="tel" s=${26}/></span>` : /syope/i.test(l.Nom) ? html`<span className="w-full h-full flex items-center justify-center" style=${{ background: 'linear-gradient(135deg,#0b3d91,#1f8ef1)' }}><span className="font-title font-black text-white text-[13px] tracking-tight">SYOPE</span></span>` : hote ? html`<img src=${'https://www.google.com/s2/favicons?domain=' + hote + '&sz=128'} alt="" className="w-10 h-10 object-contain"/>` : html`<span className="font-title font-black text-xl text-nuit">${l.Nom.slice(0, 2)}</span>`}</span>${OK_LIENS && l.URL && html`<${PastilleOK}/>`}</span>
             <span className="text-[11px] font-bold text-center leading-tight">${l.Nom}</span></button>`; })}</div></section>`}
     </div></div>`;
 }
@@ -1680,6 +1749,7 @@ function App() {
     case 'resultats': return html`<${Resultats} ...${p}/>`;
     case 'stats': return html`<${Statistiques} ...${p}/>`;
     case 'organi': return html`<${Organigramme} ...${p}/>`;
+    case 'annuaire': return html`<${Annuaire} ...${p}/>`;
     case 'param': return moi.roles.includes('admin') ? html`<${Parametrage} ...${p}/>` : html`<${Accueil} moi=${moi} go=${setPage} logout=${logout} dark=${dark} setDark=${setDark}/>`;
     default: return html`<${Accueil} moi=${moi} go=${setPage} logout=${logout} dark=${dark} setDark=${setDark}/>`;
   }
