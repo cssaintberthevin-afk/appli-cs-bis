@@ -71,8 +71,8 @@ Object.assign(P, { tel: 'M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.0
   camion: 'M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2M15 18H9M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.62l-3.48-4.35A1 1 0 0 0 17.52 8H14M7 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM17 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4z', annu: 'M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2zM12 6.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM9 14h6' });
 // un lien externe peut être un numéro de téléphone (ex. : USP) : il devient tel:…
 const lienUrl = v => { const t = String(v || '').trim(); return /^\+?[\d\s.]{9,}$/.test(t) ? 'tel:' + t.replace(/[^\d+]/g, '') : t; };
-const lienOk = v => /^https?:\/\/.+\..+/.test(lienUrl(v)) || /^tel:\+?\d{9,}$/.test(lienUrl(v));
-const ouvrirLien = u => /^tel:/.test(u) ? (location.href = u) : window.open(u, '_blank');
+const lienOk = v => /^https?:\/\/.+\..+/.test(lienUrl(v)) || /^tel:\+?\d{9,}$/.test(lienUrl(v)) || /^mailto:[^@\s]+@[^@\s]+\.[^@\s]+/.test(lienUrl(v));
+const ouvrirLien = u => /^(tel|mailto):/.test(u) ? (location.href = u) : window.open(u, '_blank');
 const Ico = ({ n, s = 20, w = 2, c = '' }) => html`<svg className=${c} width=${s} height=${s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth=${w} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d=${P[n]}/></svg>`;
 
 const Spinner = ({ t = 'Chargement…' }) => html`<div className="flex flex-col items-center justify-center gap-3 py-16 text-gray-500"><div className="w-9 h-9 rounded-full border-4 border-gray-300 border-t-pompier spin"></div><span className="text-sm font-semibold">${t}</span></div>`;
