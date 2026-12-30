@@ -68,7 +68,8 @@ const P = {
   alert: 'M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z', refresh: 'M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5', chev: 'm9 18 6-6-6-6', clock: 'M12 7v5l3 3M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z'
 };
 Object.assign(P, { tel: 'M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z',
-  mail: 'M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM22 6l-10 7L2 6', annu: 'M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2zM12 6.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM9 14h6' });
+  mail: 'M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM22 6l-10 7L2 6',
+  camion: 'M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2M15 18H9M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.62l-3.48-4.35A1 1 0 0 0 17.52 8H14M7 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM17 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4z', annu: 'M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2zM12 6.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM9 14h6' });
 // un lien externe peut être un numéro de téléphone (ex. : USP) : il devient tel:…
 const lienUrl = v => { const t = String(v || '').trim(); return /^\+?[\d\s.]{9,}$/.test(t) ? 'tel:' + t.replace(/[^\d+]/g, '') : t; };
 const lienOk = v => /^https?:\/\/.+\..+/.test(lienUrl(v)) || /^tel:\+?\d{9,}$/.test(lienUrl(v));
@@ -88,8 +89,9 @@ const Header = ({ titre, sous, back, color = 'bg-nuit', right }) => html`
 // ---------- connexion ----------
 function Connexion({ onOk }) {
   const [id, setId] = useState(store.get('dernierId') || ''), [code, setCode] = useState(''), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
+  const [rester, setRester] = useState(store.get('rester') !== 'non');
   const go = async e => { e.preventDefault(); setErr(''); setBusy(true);
-    try { const r = await api('connexion', id, code); store.set('jeton', r.jeton); store.set('dernierId', id.trim().toLowerCase()); onOk(r.moi); }
+    try { const r = await api('connexion', id, code, rester); store.set('rester', rester ? 'oui' : 'non'); store.set('jeton', r.jeton); store.set('dernierId', id.trim().toLowerCase()); onOk(r.moi); }
     catch (x) { setErr(x); } finally { setBusy(false); } };
   return html`<div className="min-h-screen bg-nuit text-white flex flex-col">
     <div className="h-3 stripes"></div>
@@ -100,6 +102,8 @@ function Connexion({ onOk }) {
         <input value=${id} onInput=${e => setId(e.target.value)} autoCapitalize="none" autoComplete="username" placeholder="prenom.nom" className="h-12 rounded-xl bg-gray-800 border border-gray-700 px-4 text-white text-base outline-none focus:border-yellow-400"/></label>
       <label className="flex flex-col gap-1.5 text-sm font-semibold text-gray-300">Code <span className="font-normal text-gray-500 -mt-1">votre matricule</span>
         <input value=${code} onInput=${e => setCode(e.target.value)} type="password" inputMode="numeric" autoComplete="current-password" className="h-12 rounded-xl bg-gray-800 border border-gray-700 px-4 text-white text-base outline-none focus:border-yellow-400"/></label>
+      <label className="flex items-start gap-3 text-sm cursor-pointer select-none"><input type="checkbox" checked=${rester} onChange=${e => setRester(e.target.checked)} className="mt-0.5 w-5 h-5 accent-yellow-400 shrink-0"/>
+        <span><span className="font-semibold text-white">Rester connecté sur cet appareil</span><span className="block text-gray-400 text-xs mt-0.5">${rester ? 'Pendant 6 mois, sauf déconnexion. ' : 'Connexion pour 12 heures. '}Décochez sur un ordinateur partagé.</span></span></label>
       ${err && html`<div className="rounded-xl bg-red-900/60 text-red-100 px-4 py-3 text-sm font-semibold">${err}</div>`}
       <button disabled=${busy} className="h-14 rounded-2xl bg-yellow-400 text-nuit font-title font-black text-lg active:scale-[.98] transition disabled:opacity-60">${busy ? 'Connexion…' : 'Se connecter'}</button>
     </form></div>`;
@@ -784,12 +788,16 @@ const tableauPdf = (nom, lignes) => { const e = v => String(v == null ? '' : v).
     out += '<tr>' + cells.map(v => '<td style="border:0.5pt solid #cbd5e1;padding:2pt 4pt;font-size:8pt;' + (h ? 'background:#c8102e;color:#ffffff;font-weight:bold' : tot ? 'background:#f1f5f9;font-weight:bold' : (/^X$/.test(String(v)) ? 'text-align:center;font-weight:bold;color:#146b39' : '')) + '">' + e(v) + '</td>').join('') + '</tr>'; });
   return '<html><head><meta charset="utf-8"><style>@page{size:A4 ' + (w > 7 ? 'landscape' : 'portrait') + ';margin:10mm}body{font-family:Arial,sans-serif;color:#111827}</style></head><body><table style="border-collapse:collapse;width:100%">' + out + '</table><div style="font-size:7pt;color:#64748b;margin-top:6pt">Édité le ' + fr(today()) + ' depuis l’appli du centre</div></body></html>'; };
 // réponses du formulaire : type, personnes 1 à 8, observation (avec les zones)
-const repDesinf = (F, type, pp, zones, obs, rep) => { const out = { ...rep };
+const repDesinf = (F, type, pp, zones, obs, rep, interv) => { const out = { ...rep };
   if (F.qType) { const c = F.qType.choix.find(x => (type === 'Approfondie' ? /approf/i : /retour|intervention/i).test(x)); if (c) out[F.qType.id] = F.qType.type === 'cases' ? [c] : c; }
   F.qPers.forEach((q, k) => { const n = pp[k]; if (!n) return; if (q.choix && q.choix.length) { const c = q.choix.find(x => x.toLowerCase() === n.toLowerCase()); if (c) out[q.id] = q.type === 'cases' ? [c] : c; } else out[q.id] = n; });
-  const o = [zones.length ? 'Zones : ' + zones.join(', ') : '', obs].filter(Boolean).join('\n');
+  const o = [interv ? 'Intervention n° ' + interv : '', zones.length ? 'Zones : ' + zones.join(', ') : '', obs].filter(Boolean).join('\n');
   if (F.qO && o) out[F.qO.id] = o;
   return out; };
+
+// zones de la désinfection : faites (cochées) et non faites (barrées)
+const ZonesRecap = (toutes, faites) => html`<div className="flex flex-wrap gap-1.5">${toutes.map(x => { const on = faites.some(y => sansAcc(y) === sansAcc(x));
+  return html`<span key=${x} className=${'px-2.5 py-1 rounded-full text-xs font-bold ' + (on ? 'bg-teal-100 text-teal-900 dark:bg-teal-900 dark:text-teal-100' : 'bg-gray-100 text-gray-400 line-through decoration-2 decoration-red-500 dark:bg-gray-800')}>${on ? '✓ ' : ''}${x}</span>`; })}</div>`;
 
 function Desinfection({ back, moi }) {
   const F = useFormDesinf(), { f, fo } = F;
@@ -797,7 +805,7 @@ function Desinfection({ back, moi }) {
   useEffect(() => { api('comptes', J()).then(setCpt).catch(() => setCpt([])); api('zonesDesinfection', J()).then(setZl).catch(() => setZl([])); }, []);
   const [tab, setTab] = useState('nouv'), [h, setH] = useState(null);
   useEffect(() => { if (tab === 'hist' && !h) api('desinfections', J()).then(setH).catch(e => setH({ erreur: e })); }, [tab]);
-  const [pp, setPp] = useState([nomDe(moi)]), [z, setZ] = useState([]), [obs, setObs] = useState(''), [ano, setAno] = useState(''), [rep, setRep] = useState({}), [busy, setBusy] = useState(false), [ok, setOk] = useState(false), [nz, setNz] = useState(null);
+  const [pp, setPp] = useState([nomDe(moi)]), [z, setZ] = useState([]), [obs, setObs] = useState(''), [ano, setAno] = useState(''), [rep, setRep] = useState({}), [busy, setBusy] = useState(false), [ok, setOk] = useState(false), [nz, setNz] = useState(null), [fin, setFin] = useState(null), [num, setNum] = useState('');
   const admin = ['admin', 'pharmacie', 'désinfection'].some(r => moi.roles.includes(r));
   const max = F.qPers.length || 8, choixP = F.qPers[0] && F.qPers[0].choix && F.qPers[0].choix.length ? F.qPers[0].choix : null;
   const noms = choixP || (cpt || []).map(nomComplet);
@@ -805,14 +813,17 @@ function Desinfection({ back, moi }) {
   const zones = (zl || []).map(x => x.Zone);
   const togP = n => setPp(pp.includes(n) ? pp.filter(x => x !== n) : pp.length >= max ? pp : [...pp, n]);
   const send = async () => { setBusy(true); try {
-      await api('enregistrerDesinfection', J(), f ? f.url : '', fo ? repDesinf(F, 'Retour', pp, z, obs, rep) : {}, { type: 'Retour d’intervention', personnes: pp, zones: z, observation: obs, anomalie: ano.trim() });
-      setOk(true); setZ([]); setPp([]); setObs(''); setAno(''); setRep({}); setH(null);
+      await api('enregistrerDesinfection', J(), f ? f.url : '', fo ? repDesinf(F, 'Retour', pp, z, obs, rep, num.trim()) : {}, { type: 'Retour d’intervention', personnes: pp, zones: z, observation: obs, anomalie: ano.trim(), intervention: num.trim() });
+      setFin({ faites: z.slice(), toutes: zones.slice(), pp: pp.slice(), num: num.trim() }); setOk(true); setZ([]); setPp([]); setObs(''); setAno(''); setRep({}); setNum(''); setH(null);
     } catch (x) { alert(x); } finally { setBusy(false); } };
   const zone = async (nom, ajout) => { try { setZl(await api('zoneDesinf', J(), nom, ajout)); setNz(null); } catch (x) { alert(x); } };
   const cle = (r, re) => Object.keys(r).filter(k => re.test(k));
   return html`<${Page} titre="Désinfection" sous="Après intervention · VSSUAP" back=${back} color="bg-teal-600"><${Wrap}>
     <${Tabs} val=${tab} set=${v => { setTab(v); setOk(false); }} items=${[['nouv', 'Nouvelle désinfection'], ['hist', 'Historique']]} c="bg-teal-600"/>
-    ${tab === 'nouv' && (F.err ? html`<${Err} e=${F.err}/>` : F.introuvable ? html`<${Card}><div className="font-bold">Formulaire de désinfection introuvable</div><div className="text-sm text-gray-500">Il doit se trouver dans le dossier du centre.</div></${Card}>` : !fo || !zl ? html`<${Spinner} t="Lecture du formulaire de désinfection…"/>` : ok ? html`<${Card}><div className="flex flex-col items-center gap-3 py-6 text-center"><div className="w-16 h-16 rounded-full bg-sapin text-white flex items-center justify-center"><${Ico} n="check" s=${34} w=${3}/></div><div className="font-title font-black text-xl">Désinfection enregistrée</div><${Btn} onClick=${() => setOk(false)} c="bg-teal-600">Nouvelle désinfection</${Btn}></div></${Card}>` : html`
+    ${tab === 'nouv' && (F.err ? html`<${Err} e=${F.err}/>` : F.introuvable ? html`<${Card}><div className="font-bold">Formulaire de désinfection introuvable</div><div className="text-sm text-gray-500">Il doit se trouver dans le dossier du centre.</div></${Card}>` : !fo || !zl ? html`<${Spinner} t="Lecture du formulaire de désinfection…"/>` : ok ? html`<${Card}><div className="flex flex-col items-center gap-3 py-6 text-center"><div className="w-16 h-16 rounded-full bg-sapin text-white flex items-center justify-center"><${Ico} n="check" s=${34} w=${3}/></div><div className="font-title font-black text-xl">Désinfection enregistrée</div>
+        ${fin && html`<div className="w-full text-left flex flex-col gap-2"><div className="text-xs font-black text-gray-500">RÉCAPITULATIF · ${fin.faites.length} / ${fin.toutes.length} ZONE${fin.toutes.length > 1 ? 'S' : ''}${fin.num ? ' · INTERVENTION N° ' + fin.num : ''}</div>${ZonesRecap(fin.toutes, fin.faites)}
+          ${fin.pp.length > 0 && html`<div className="text-xs text-gray-500">${fin.pp.join(', ')}</div>`}</div>`}
+        <${Btn} onClick=${() => { setOk(false); setFin(null); }} c="bg-teal-600">Nouvelle désinfection</${Btn}></div></${Card}>` : html`
       <${Card}><div className="flex justify-between items-baseline"><span className="text-xs font-black text-gray-500">PERSONNES</span><span className="text-xs font-black text-teal-700">${pp.length} / ${max}</span></div>
         <div className="flex flex-wrap gap-1.5">${noms.map(n => { const on = pp.includes(n); return html`<button key=${n} onClick=${() => togP(n)} className=${'min-h-[36px] px-3 rounded-full border-2 text-sm font-bold ' + (on ? 'bg-teal-600 border-teal-600 text-white' : 'border-gray-200 dark:border-gray-600')}>${n}</button>`; })}</div></${Card}>
       <${Card}><div className="flex justify-between items-baseline"><span className="text-xs font-black text-gray-500">ZONES DÉSINFECTÉES</span><span className="text-xs font-black text-teal-700">${z.length} / ${zones.length}</span></div>
@@ -825,13 +836,15 @@ function Desinfection({ back, moi }) {
         ${(q.type === 'choix' || q.type === 'cases' || q.type === 'liste') && Chips({ val: rep[q.id], set: v => setRep({ ...rep, [q.id]: v }), items: q.choix, multi: q.type === 'cases' })}
         ${(q.type === 'texte' || q.type === 'paragraphe') && Input({ value: rep[q.id] || '', onInput: e => setRep({ ...rep, [q.id]: e.target.value }) })}
         ${q.type === 'date' && Input({ type: 'date', value: rep[q.id] || '', onInput: e => setRep({ ...rep, [q.id]: e.target.value }) })}</${Card}>`)}
+      <${Card}><div className="text-xs font-black text-gray-500">N° D’INTERVENTION (facultatif)</div>${Input({ placeholder: 'Ex. : 2026-012345', inputMode: 'numeric', value: num, onInput: e => setNum(e.target.value) })}</${Card}>
       <${Card}><div className="text-xs font-black text-gray-500">OBSERVATION</div>${Area({ placeholder: 'Ex. : produit presque vide, brancard nettoyé…', value: obs, onInput: e => setObs(e.target.value) })}</${Card}>
       <${Card} c=${ano ? 'border-l-4 border-rose-500' : ''}><div className="text-xs font-black text-rose-700">ANOMALIE CONSTATÉE (facultatif)</div>${Area({ placeholder: 'Ex. : aspirateur de mucosités HS — l’anomalie part dans le suivi des anomalies', value: ano, onInput: e => setAno(e.target.value) })}</${Card}>
       <${Btn} onClick=${send} c="bg-teal-600" disabled=${busy || !z.length || !pp.length || manque.length > 0}>${busy ? 'Envoi…' : !z.length ? 'Cochez au moins une zone' : 'Enregistrer la désinfection (' + z.length + ' zone' + (z.length > 1 ? 's' : '') + ')'}</${Btn}>`)}
     ${tab === 'hist' && (!h ? html`<${Spinner}/>` : h.erreur ? html`<${Err} e=${h.erreur}/>` : html`<div className=${'rounded-xl p-3 text-xs font-bold ' + (h.tout ? 'bg-teal-50 text-teal-800 dark:bg-teal-950 dark:text-teal-200' : 'bg-orange-50 text-orange-900')}>${h.tout ? 'Vous voyez les désinfections de toutes les équipes.' : 'Vous ne voyez que les désinfections auxquelles vous avez participé.'}</div>
       ${h.liste.length ? h.liste.map((r, i) => { const kp = cle(r, /personne|chef d.agr|conducteur|apprenant/i), qui = kp.map(k => r[k]).filter(Boolean), kt = cle(r, /type/i)[0], ko = cle(r, /observ|remarque/i)[0];
         return html`<div key=${i} className="rounded-2xl bg-white dark:bg-gray-800 p-3 border-l-[6px] border-teal-600 flex flex-col gap-1 shadow-sm"><div className="flex justify-between gap-2"><b className="text-sm">${r.Horodateur}</b>${kt && r[kt] && html`<span className="text-xs font-black text-teal-700">${r[kt]}</span>`}</div>
-          ${qui.length > 0 && html`<span className="text-xs text-gray-600 dark:text-gray-300">${qui.join(', ')}</span>`}${ko && r[ko] && html`<span className="text-xs italic whitespace-pre-line">${r[ko]}</span>`}</div>`; }) : html`<${Vide} t="Aucune désinfection enregistrée."/>`}`)}
+          ${qui.length > 0 && html`<span className="text-xs text-gray-600 dark:text-gray-300">${qui.join(', ')}</span>`}${ko && r[ko] && (() => { const lg = String(r[ko]).split('\n'), lz = lg.find(x => /^zones\s*:/i.test(x)), li = lg.find(x => /^intervention n°/i.test(x)), faites = lz ? lz.replace(/^zones\s*:\s*/i, '').split(',').map(x => x.trim()).filter(Boolean) : null, reste = lg.filter(x => x !== lz && x !== li).join('\n').trim();
+            return html`${li && html`<span className="text-xs font-black text-gray-700 dark:text-gray-200">🚒 ${li}</span>`}${faites && ZonesRecap(Array.from(new Set([...zones, ...faites])), faites)}${reste && html`<span className="text-xs italic whitespace-pre-line">${reste}</span>`}`; })()}</div>`; }) : html`<${Vide} t="Aucune désinfection enregistrée."/>`}`)}
   </${Wrap}>
   ${nz !== null && html`<${Sheet} titre="Nouvelle zone" close=${() => setNz(null)}>${Input({ placeholder: 'Nom de la zone (ex. : Brancard)', value: nz, onInput: e => setNz(e.target.value) })}<${Btn} onClick=${() => zone(nz, true)} c="bg-teal-600" disabled=${!nz.trim()}>Ajouter la zone</${Btn}></${Sheet}>`}
   </${Page}>`;
@@ -897,24 +910,33 @@ function Approfondie({ back, moi }) {
 const Stepper = ({ q, set }) => html`<span className="flex items-center gap-1 shrink-0"><button onClick=${() => set(Math.max(0, q - 1))} aria-label="Moins" className="w-9 h-9 rounded-xl border-2 border-gray-200 dark:border-gray-600 font-black text-lg">−</button>
   <span className=${'w-8 text-center font-black ' + (q ? 'text-teal-800 dark:text-teal-300' : 'text-gray-400')}>${q}</span><button onClick=${() => set(q + 1)} aria-label="Plus" className="w-9 h-9 rounded-xl bg-teal-800 text-white font-black text-lg">+</button></span>`;
 
+// motifs de sortie proposés par l'appli (le motif et le n° d'intervention partent aussi dans l'observation du formulaire)
+const MOTIFS_SORTIE = ['Intervention', 'Manquant lors de la vérification', 'Périmé ou abîmé', 'Formation / manœuvre', 'Réassort d’un sac ou d’un véhicule', 'Autre'];
 function Mouvement({ d, type, fait, pharma }) {
   const [info] = useLoad('mouvementInfo');
   const k = type;
-  const [cart, setCart] = useState({}), [q, setQ] = useState(''), [motif, setMotif] = useState(''), [obs, setObs] = useState(''), [recap, setRecap] = useState(false), [busy, setBusy] = useState(false);
+  const [cart, setCart] = useState({}), [q, setQ] = useState(''), [motif, setMotif] = useState(''), [num, setNum] = useState(''), [obs, setObs] = useState(''), [recap, setRecap] = useState(false), [busy, setBusy] = useState(false);
   const lignes = d.liste.filter(x => cart[x.nom] > 0).map(x => ({ nom: x.nom, q: cart[x.nom], stock: x.stock }));
-  const motifs = info && info[k] && info[k].motifs || [];
-  const items = d.liste.filter(x => x.nom.toLowerCase().includes(q.toLowerCase()));
-  const send = async () => { setBusy(true); try { await api('envoyerMouvement', J(), k, lignes, motif, obs); fait(k, lignes); } catch (x) { alert(x); } finally { setBusy(false); } };
+  const motifsForm = info && info[k] && info[k].motifs || [];
+  const motifs = k === 'Sortie' ? MOTIFS_SORTIE : motifsForm;
+  const interv = k === 'Sortie' && motif === 'Intervention';
+  const items = d.liste.filter(x => sansAcc(x.nom).includes(sansAcc(q)));
+  const motifTexte = interv ? 'Intervention n° ' + num.trim() : motif;
+  const send = async () => { setBusy(true); try {
+      const mForm = k === 'Sortie' ? (motifsForm.find(m => sansAcc(m) === sansAcc(motif)) || motifsForm.find(m => sansAcc(m).slice(0, 6) === sansAcc(motif).slice(0, 6)) || '') : motif;
+      const observation = k === 'Sortie' ? [motifTexte, obs.trim()].filter(Boolean).join(' · ') : obs;
+      await api('envoyerMouvement', J(), k, lignes, mForm, observation); fait(k, lignes); } catch (x) { alert(x); } finally { setBusy(false); } };
   return html`<div className="flex flex-col gap-3">
     ${recap && html`<div className="font-title font-black text-lg">Récapitulatif ${k === 'Sortie' ? 'de la sortie' : 'de la réception'}</div>`}
     ${!recap && html`${Input({ placeholder: 'Rechercher un article : gants, FFP2, sparadrap…', value: q, onInput: e => setQ(e.target.value) })}
       <div className="flex flex-col divide-y divide-gray-100 dark:divide-gray-800 max-h-[52vh] overflow-y-auto rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800">${items.map(x => html`<div key=${x.nom} className="flex items-center gap-2 px-3 py-2"><span className="flex-1 text-sm font-semibold">${x.nom}</span>${Stepper({ q: cart[x.nom] || 0, set: v => setCart({ ...cart, [x.nom]: v }) })}</div>`)}</div>
-      ${motifs.length > 0 && html`<div className="text-xs font-bold text-gray-500">${info[k].motifTitre}</div>${Chips({ val: motif, set: setMotif, items: motifs })}`}
+      ${motifs.length > 0 && html`<div className="text-xs font-bold text-gray-500">${k === 'Sortie' ? 'Motif de la sortie' : info[k].motifTitre}</div>${Chips({ val: motif, set: setMotif, items: motifs })}`}
+      ${interv && Input({ placeholder: 'Numéro d’intervention', inputMode: 'numeric', value: num, onInput: e => setNum(e.target.value) })}
       ${Area({ placeholder: 'Observation (facultatif)', value: obs, onInput: e => setObs(e.target.value) })}
-      <${Btn} onClick=${() => setRecap(true)} c="bg-teal-800" disabled=${!lignes.length || (motifs.length > 0 && !motif)}>${lignes.length ? 'Vérifier (' + lignes.length + ' article' + (lignes.length > 1 ? 's' : '') + ')' : 'Choisissez au moins un article'}</${Btn}>`}
+      <${Btn} onClick=${() => setRecap(true)} c="bg-teal-800" disabled=${!lignes.length || (motifs.length > 0 && !motif) || (interv && !num.trim())}>${lignes.length ? 'Vérifier (' + lignes.length + ' article' + (lignes.length > 1 ? 's' : '') + ')' : 'Choisissez au moins un article'}</${Btn}>`}
     ${recap && html`<div className="rounded-2xl border border-gray-200 dark:border-gray-700 overflow-hidden"><div className="grid grid-cols-[1fr_auto] gap-2 px-3 py-2 bg-gray-100 dark:bg-gray-800 text-xs font-black"><span>Article</span><span>${k === 'Sortie' ? 'Quantité sortie' : 'Quantité reçue'}</span></div>
         ${lignes.map(l => html`<div key=${l.nom} className="grid grid-cols-[1fr_auto] gap-3 px-3 py-2 text-sm border-t border-gray-100 dark:border-gray-800 bg-white dark:bg-gray-800"><span>${l.nom}</span><b className=${k === 'Sortie' ? 'text-red-700' : 'text-sapin'}>${l.q}</b></div>`)}</div>
-      <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm"><span className="text-gray-500">Type</span><b>${k}</b>${motif && html`<span className="text-gray-500">Motif</span><b>${motif}</b>`}<span className="text-gray-500">Date</span><b>${fr(today())}</b></div>
+      <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm"><span className="text-gray-500">Type</span><b>${k}</b>${motif && html`<span className="text-gray-500">Motif</span><b>${motifTexte}</b>`}<span className="text-gray-500">Date</span><b>${fr(today())}</b></div>
       <${Btn} onClick=${send} c="bg-teal-800" disabled=${busy}>${busy ? 'Envoi…' : 'Confirmer et envoyer'}</${Btn}><button onClick=${() => setRecap(false)} disabled=${busy} className="h-11 font-bold text-gray-600 dark:text-gray-300">← Modifier</button>`}
   </div>`;
 }
@@ -927,15 +949,23 @@ function Pharmacie({ back, moi }) {
   const [tab, setTab] = useState('sortie'), [f, setF] = useState('Tous'), [q, setQ] = useState(''), [toast, setToast] = useState(''), [vh, setVh] = useState(false);
   const pharma = d ? d.pharma : a(moi, 'pharmacie');
   const [mvts, setMvts] = useState(null), [cmd, setCmd] = useState(null), [gen, setGen] = useState(null), [ouvre, setOuvre] = useState('');
-  const [rec, setRec] = useState(null), [libre, setLibre] = useState(false), [busyRec, setBusyRec] = useState(false);
+  const [rec, setRec] = useState(null), [libre, setLibre] = useState(false), [busyRec, setBusyRec] = useState(false), [sel, setSel] = useState([]), [mod, setMod] = useState(null);
   const modeS = !!d && d.mode === 'sorties';
   const lignesDe = x => { try { return JSON.parse(x) || []; } catch (e) { return []; } };
   const quandFr = iso => { const t = new Date(iso); return isNaN(t) ? '' : t.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }); };
   useEffect(() => { if (tab === 'mvt' && !mvts) api('mouvements', J()).then(setMvts).catch(e => setMvts({ erreur: e })); if ((tab === 'cmd' || tab === 'recep') && !cmd) api('table', J(), 'Commandes').then(setCmd).catch(e => setCmd({ erreur: e })); }, [tab]);
-  const ouvrirRec = x => setRec({ x, note: '', lignes: lignesDe(x.Lignes).map(y => ({ nom: y.nom, cmd: Number(y.q) || 0, q: Number(y.q) || 0 })) });
-  const receptionner = async () => { setBusyRec(true); try { setCmd(await api('receptionCommande', J(), rec.x.id, rec.lignes.map(y => ({ nom: y.nom, q: y.q })), rec.note));
-      const rq = rec.lignes.filter(y => y.q < y.cmd); setToast('Commande réceptionnée.' + (rq.length ? ' Reste à commander : ' + rq.map(y => (y.cmd - y.q) + ' × ' + y.nom).join(', ') + '.' : '')); setRec(null); setMvts(null); load(); }
+  // réception d'une ou plusieurs commandes : quantités cumulées par article
+  const ouvrirRec = xs => { const t = {}; xs.forEach(x => lignesDe(x.Lignes).forEach(y => { t[y.nom] = (t[y.nom] || 0) + (Number(y.q) || 0); }));
+    setRec({ xs, note: '', q: '', lignes: Object.keys(t).map(nom => ({ nom, cmd: t[nom], q: t[nom] })) }); };
+  const receptionner = async () => { setBusyRec(true); try { setCmd(await api('receptionCommandes', J(), rec.xs.map(x => x.id), rec.lignes.map(y => ({ nom: y.nom, q: y.q })), rec.note));
+      const rq = rec.lignes.filter(y => y.q < y.cmd); setToast((rec.xs.length > 1 ? rec.xs.length + ' commandes réceptionnées.' : 'Commande réceptionnée.') + (rq.length ? ' Reste à commander : ' + rq.map(y => (y.cmd - y.q) + ' × ' + y.nom).join(', ') + '.' : '')); setRec(null); setSel([]); setMvts(null); load(); }
     catch (e) { alert(e); } finally { setBusyRec(false); } };
+  const ouvrirMod = x => setMod({ x, note: x.Note || '', q: '', lignes: lignesDe(x.Lignes).map(y => ({ nom: y.nom, stock: y.stock === undefined ? null : y.stock, q: Number(y.q) || 0 })) });
+  const sauverMod = async () => { setBusyRec(true); try { setCmd(await api('modifierCommande', J(), mod.x.id, mod.lignes.filter(y => y.q > 0), mod.note)); setMod(null); setToast('Commande modifiée : le bon de commande PDF a été refait.'); } catch (e) { alert(e); } finally { setBusyRec(false); } };
+  // ajout d'un article à une liste (commande ou réception)
+  const Ajout = ({ o, set, champ }) => html`${Input({ placeholder: '+ Ajouter un article', value: o.q, onInput: e => set({ ...o, q: e.target.value }) })}
+    ${o.q.trim().length > 1 && html`<div className="flex flex-wrap gap-2">${d.liste.filter(x => !o.lignes.some(y => y.nom === x.nom) && sansAcc(x.nom).includes(sansAcc(o.q.trim()))).slice(0, 8).map(x => html`<button key=${x.nom} onClick=${() => set({ ...o, q: '', lignes: [...o.lignes, champ === 'rec' ? { nom: x.nom, cmd: 0, q: 1 } : { nom: x.nom, stock: x.stock, q: 1 }] })} className="px-3 py-2 rounded-xl bg-teal-50 dark:bg-teal-950 text-teal-900 dark:text-teal-200 text-sm font-bold">+ ${x.nom}</button>`)}
+      ${!d.liste.some(x => !o.lignes.some(y => y.nom === x.nom) && sansAcc(x.nom).includes(sansAcc(o.q.trim()))) && html`<span className="text-xs text-gray-500">Aucun article trouvé dans la liste du matériel.</span>`}</div>`}`;
   const peutCmd = pharma;
   const l = d ? d.liste.filter(x => (f === 'Tous' || (f === 'Sous le seuil' ? x.sous : x.aCommander > 0)) && x.nom.toLowerCase().includes(q.toLowerCase())) : [];
   const tabs = modeS ? [['sortie', 'Sortie'], ['recep', 'Réception'], ['mvt', 'Mouvements'], ['cmd', 'Commandes']] : [['sortie', 'Sortie'], ['recep', 'Réception'], ['stock', 'Stock'], ['mvt', 'Mouvements'], ['cmd', 'Commandes']];
@@ -951,9 +981,13 @@ function Pharmacie({ back, moi }) {
     ${toast && html`<div className="rounded-xl bg-green-50 text-green-900 p-3 text-sm font-bold">${toast}</div>`}
     ${pharma && tab === 'recep' && !libre && (!cmd ? html`<${Spinner}/>` : cmd.erreur ? html`<${Err} e=${cmd.erreur}/>` : html`
       <div className="text-xs text-gray-500">Choisissez la commande arrivée : la liste commandée s’affiche, saisissez ce qui a vraiment été reçu. Ce qui manque reste à commander.</div>
-      ${cmd.filter(x => x.Statut !== 'Reçue').slice().reverse().map(x => { const lg = lignesDe(x.Lignes); return html`<${Card} key=${x.id}><div className="flex items-center gap-2"><div className="flex-1"><div className="font-bold">Commande du ${fr(x.Date)}</div><div className="text-xs text-gray-500">${x.Par} · ${lg.length} article(s)</div></div><${Pill} t=${x.Statut} c=${x.Statut === 'Envoyée' ? 'bg-amber-100 text-amber-800' : 'bg-gray-100 text-gray-700'}/></div>
+      ${cmd.filter(x => x.Statut !== 'Reçue').length > 1 && html`<div className="text-xs text-gray-500">Plusieurs commandes arrivées ensemble : cochez-les, puis « Réceptionner la sélection ».</div>`}
+      ${cmd.filter(x => x.Statut !== 'Reçue').slice().reverse().map(x => { const lg = lignesDe(x.Lignes), on = sel.includes(x.id); return html`<${Card} key=${x.id} c=${on ? 'ring-2 ring-teal-700' : ''}><div className="flex items-center gap-3">
+        <button onClick=${() => setSel(on ? sel.filter(y => y !== x.id) : [...sel, x.id])} aria-label="Sélectionner la commande" className=${'w-7 h-7 shrink-0 rounded-lg border-2 flex items-center justify-center font-black ' + (on ? 'bg-teal-700 border-teal-700 text-white' : 'border-gray-300')}>${on ? '✓' : ''}</button>
+        <div className="flex-1"><div className="font-bold">Commande du ${fr(x.Date)}</div><div className="text-xs text-gray-500">${x.Par} · ${lg.length} article(s)</div></div><${Pill} t=${x.Statut} c=${x.Statut === 'Envoyée' ? 'bg-amber-100 text-amber-800' : 'bg-gray-100 text-gray-700'}/></div>
         <div className="text-xs text-gray-600 dark:text-gray-300">${lg.map(y => y.q + ' × ' + y.nom).join(' · ')}</div>
-        <${Btn} onClick=${() => ouvrirRec(x)} c="bg-teal-800">📦 Réceptionner</${Btn}></${Card}>`; })}
+        <${Btn} onClick=${() => ouvrirRec([x])} c="bg-teal-800">📦 Réceptionner cette commande</${Btn}></${Card}>`; })}
+      ${sel.length > 1 && html`<div className="sticky bottom-3 z-10"><${Btn} onClick=${() => ouvrirRec(cmd.filter(x => sel.includes(x.id)))} c="bg-teal-900 shadow-lg">📦 Réceptionner la sélection (${sel.length} commandes)</${Btn}></div>`}
       ${!cmd.some(x => x.Statut !== 'Reçue') && html`<${Vide} t="Aucune commande en attente de livraison."/>`}
       ${!modeS && html`<button onClick=${() => setLibre(true)} className="h-11 rounded-xl border-2 border-gray-300 dark:border-gray-600 font-bold text-sm">Réception hors commande</button>`}`)}
     ${pharma && tab === 'recep' && libre && html`<button onClick=${() => setLibre(false)} className="text-sm font-bold text-gray-500 self-start">← Réception d’une commande</button>`}
@@ -970,7 +1004,7 @@ function Pharmacie({ back, moi }) {
         <div className=${'text-center px-3 py-1 rounded-xl ' + (x.sous ? 'bg-red-50 text-red-700' : 'bg-gray-50 dark:bg-gray-900')}><div className="font-black text-lg leading-none">${x.stock === null ? '—' : x.stock}</div><div className="text-[10px] font-bold">en stock</div></div>`}</div>
         ${x.aCommander !== null && x.aCommander > 0 && html`<${Pill} t=${'À commander : ' + x.aCommander} c="bg-red-100 text-red-800 self-start"/>`}</${Card}>`)}
       ${d && !l.length && html`<${Vide} t=${d.liste.length ? 'Rien dans cette liste.' : 'Aucun article dans l’onglet « Liste matériel » du fichier Suivi.'}/>`}`}
-    ${pharma && tab === 'mvt' && (!mvts ? html`<${Spinner}/>` : mvts.erreur ? html`<${Err} e=${mvts.erreur}/>` : mvts.length ? mvts.map((x, i) => html`<${Card} key=${i}><div className="flex items-center gap-2"><${Pill} t=${x.type} c=${x.type === 'Sortie' ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800'}/><span className="text-xs text-gray-500 flex-1">${x.quand}${x.par ? ' · ' + x.par : ''}${x.motif ? ' · ' + x.motif : ''}</span></div><div className="text-sm">${x.lignes.join(' · ')}</div></${Card}>`) : html`<${Vide} t="Aucun mouvement pour l’instant."/>`)}
+    ${pharma && tab === 'mvt' && (!mvts ? html`<${Spinner}/>` : mvts.erreur ? html`<${Err} e=${mvts.erreur}/>` : mvts.length ? mvts.map((x, i) => html`<${Card} key=${i}><div className="flex items-center gap-2"><${Pill} t=${x.type} c=${x.type === 'Sortie' ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800'}/><span className="text-xs text-gray-500 flex-1">${x.quand}${x.par ? ' · ' + x.par : ''}${x.motif ? ' · ' + x.motif : ''}</span></div><div className="text-sm">${x.lignes.join(' · ')}</div>${x.obs && html`<div className="text-xs text-gray-500">${x.obs}</div>`}</${Card}>`) : html`<${Vide} t="Aucun mouvement pour l’instant."/>`)}
     ${pharma && tab === 'cmd' && (!cmd ? html`<${Spinner}/>` : cmd.erreur ? html`<${Err} e=${cmd.erreur}/>` : html`
       ${peutCmd && html`<${Btn} onClick=${genererDepuis} c="bg-teal-900">Générer la commande (${d.liste.filter(x => x.aCommander > 0).length} articles à commander)</${Btn}>`}
       ${cmd.length ? cmd.slice().reverse().filter(x => vh ? x.Statut === 'Reçue' : x.Statut !== 'Reçue').map(x => { const lg = (() => { try { return JSON.parse(x.Lignes); } catch (e) { return []; } })();
@@ -978,7 +1012,8 @@ function Pharmacie({ back, moi }) {
           <div className="text-xs text-gray-600 dark:text-gray-300">${lg.map(y => y.q + ' × ' + y.nom).join(' · ')}</div>
           <div className="flex gap-2"><button onClick=${() => ouvrir(x)} className="flex-1 h-9 rounded-xl border-2 border-teal-800 text-teal-800 dark:text-teal-300 text-xs font-bold">${ouvre === x.id ? 'Ouverture…' : 'Bon de commande (PDF)'}</button>
           ${peutCmd && x.Statut !== 'Reçue' && html`<button onClick=${() => statutCmd(x, x.Statut === 'Envoyée' ? 'À envoyer' : 'Envoyée')} className=${'h-9 px-3 rounded-xl border-2 text-xs font-bold ' + (x.Statut === 'Envoyée' ? 'bg-teal-800 border-teal-800 text-white' : '')}>Envoyée</button>
-            <button onClick=${() => ouvrirRec(x)} className="h-9 px-3 rounded-xl border-2 border-teal-800 bg-teal-800 text-white text-xs font-bold">Réceptionner</button>`}</div>
+            <button onClick=${() => ouvrirMod(x)} className="h-9 px-3 rounded-xl border-2 border-gray-300 dark:border-gray-600 text-xs font-bold">✎ Modifier</button>
+            <button onClick=${() => ouvrirRec([x])} className="h-9 px-3 rounded-xl border-2 border-teal-800 bg-teal-800 text-white text-xs font-bold">Réceptionner</button>`}</div>
           ${x.Statut === 'Reçue' && lignesDe(x.Reliquat).length > 0 && html`<div className="rounded-xl bg-amber-50 dark:bg-amber-950 text-amber-900 dark:text-amber-200 p-2 text-xs"><b>Reliquat</b> (reproposé à la commande suivante) : ${lignesDe(x.Reliquat).map(y => y.q + ' × ' + y.nom).join(' · ')}</div>`}
           ${x.Statut === 'Reçue' && x['Reçu le'] && html`<div className="text-[11px] text-gray-500">Réceptionnée le ${quandFr(x['Reçu le'])}</div>`}</${Card}>`; }) : html`<${Vide} t="Aucune commande pour l’instant."/>`}
       ${cmd.some(x => x.Statut === 'Reçue') && html`<button onClick=${() => setVh(!vh)} className="text-sm font-bold text-gray-500 self-center">${vh ? '← Commandes en cours' : 'Historique (' + cmd.filter(x => x.Statut === 'Reçue').length + ' reçue(s))'}</button>`}`)}
@@ -989,19 +1024,26 @@ function Pharmacie({ back, moi }) {
       <input type="number" inputMode="numeric" min="0" value=${edit[k]} onInput=${e => setEdit({ ...edit, [k]: e.target.value })} className="h-12 rounded-xl border-2 border-gray-200 dark:border-gray-700 text-center font-black text-lg bg-white dark:bg-gray-900"/></label>`)}</div>
     <div className="text-xs text-gray-500">Alerte « sous le seuil » quand le stock est inférieur ou égal au seuil. La commande proposée complète jusqu’au niveau cible.</div>
     <${Btn} onClick=${() => { const o = d.liste.find(y => y.nom === edit.nom) || {}, ch = { nom: edit.nom }; ['stock', 'seuil', 'cible'].forEach(k => { if (String(num(edit[k])) !== String(o[k] === null || o[k] === undefined ? '' : o[k])) ch[k] = num(edit[k]); }); sauverInv(Object.keys(ch).length > 1 ? [ch] : []); }} c="bg-teal-900" disabled=${busyInv}>${busyInv ? 'Enregistrement…' : 'Enregistrer'}</${Btn}></${Sheet}>`}
-  ${rec && html`<${Sheet} titre=${'Réception · commande du ' + fr(rec.x.Date)} close=${() => !busyRec && setRec(null)}>
+  ${rec && html`<${Sheet} titre=${rec.xs.length > 1 ? 'Réception de ' + rec.xs.length + ' commandes' : 'Réception · commande du ' + fr(rec.xs[0].Date)} close=${() => !busyRec && setRec(null)}>
+    ${rec.xs.length > 1 && html`<div className="text-xs text-gray-600 dark:text-gray-300">Commandes du ${rec.xs.map(x => fr(x.Date)).join(', ')} : quantités additionnées par article. Ce qui est reçu sert d'abord la commande la plus ancienne.</div>`}
     <div className="text-xs text-gray-500">Par défaut, tout est reçu. Corrigez les quantités réellement arrivées : ce qui manque reste à commander.</div>
     <div className="flex flex-col divide-y divide-gray-100 dark:divide-gray-800 max-h-[48vh] overflow-y-auto rounded-2xl border border-gray-200 dark:border-gray-700">${rec.lignes.map((y, i) => html`<div key=${y.nom} className="flex items-center gap-2 px-3 py-2"><span className="flex-1 text-sm font-semibold">${y.nom}
-      <span className=${'block text-[11px] font-normal ' + (y.q < y.cmd ? 'text-amber-700 font-bold' : 'text-gray-500')}>commandé ${y.cmd}${y.q < y.cmd ? ' · reliquat ' + (y.cmd - y.q) : y.q > y.cmd ? ' · ' + (y.q - y.cmd) + ' en plus' : ''}</span></span>
+      <span className=${'block text-[11px] font-normal ' + (y.q < y.cmd ? 'text-amber-700 font-bold' : 'text-gray-500')}>${y.cmd ? 'commandé ' + y.cmd : 'non commandé'}${y.q < y.cmd ? ' · reliquat ' + (y.cmd - y.q) : y.q > y.cmd ? ' · ' + (y.q - y.cmd) + ' en plus' : ''}</span></span>
       ${Stepper({ q: y.q, set: v => setRec({ ...rec, lignes: rec.lignes.map((z, j) => j === i ? { ...z, q: v } : z) }) })}</div>`)}</div>
+    ${Ajout({ o: rec, set: setRec, champ: 'rec' })}
     ${Area({ placeholder: 'Remarque (facultatif) : colis abîmé, article remplacé…', value: rec.note, onInput: e => setRec({ ...rec, note: e.target.value }) })}
     <${Btn} onClick=${receptionner} c="bg-teal-800" disabled=${busyRec}>${busyRec ? 'Enregistrement…' : rec.lignes.some(y => y.q < y.cmd) ? 'Valider la réception (reliquat de ' + rec.lignes.filter(y => y.q < y.cmd).length + ' article(s))' : 'Valider la réception complète'}</${Btn}></${Sheet}>`}
+  ${mod && html`<${Sheet} titre=${'Modifier la commande du ' + fr(mod.x.Date)} close=${() => !busyRec && setMod(null)}>
+    <div className="text-xs text-gray-500">Augmentez, réduisez (0 = retirer l’article) ou ajoutez des articles. Le bon de commande PDF est refait.</div>
+    <div className="flex flex-col divide-y divide-gray-100 dark:divide-gray-800 max-h-[45vh] overflow-y-auto rounded-2xl border border-gray-200 dark:border-gray-700">${mod.lignes.map((x, i) => html`<div key=${x.nom} className=${'flex items-center gap-2 px-3 py-2 ' + (x.q ? '' : 'opacity-50')}><span className="flex-1 text-sm font-semibold">${x.nom}${!x.q && html`<span className="block text-[11px] font-normal text-red-700">sera retiré</span>`}</span>${Stepper({ q: x.q, set: v => setMod({ ...mod, lignes: mod.lignes.map((y, j) => j === i ? { ...y, q: v } : y) }) })}</div>`)}</div>
+    ${Ajout({ o: mod, set: setMod })}
+    ${Area({ placeholder: 'Remarque pour la commande (facultatif)', value: mod.note, onInput: e => setMod({ ...mod, note: e.target.value }) })}
+    <${Btn} onClick=${sauverMod} c="bg-teal-900" disabled=${busyRec || !mod.lignes.some(x => x.q > 0)}>${busyRec ? 'Enregistrement…' : 'Enregistrer la commande'}</${Btn}></${Sheet}>`}
   ${gen && html`<${Sheet} titre="Générer la commande" close=${() => setGen(null)}>
     <div className="text-xs text-gray-500">${modeS ? 'Quantités proposées : ce qui est sorti depuis ' + (d.depuisCommande ? 'la dernière commande' : 'le passage à ce mode') + ' (' + quandFr(d.depuis) + '), plus les reliquats. Augmentez ou réduisez si besoin (erreur, besoin en plus).' : 'Quantités proposées : niveau cible − stock. Augmentez ou réduisez si besoin.'}</div>
     <div className="flex flex-col divide-y divide-gray-100 dark:divide-gray-800 max-h-[45vh] overflow-y-auto rounded-2xl border border-gray-200 dark:border-gray-700">${gen.lignes.map((x, i) => html`<div key=${x.nom} className="flex items-center gap-2 px-3 py-2"><span className="flex-1 text-sm font-semibold">${x.nom}<span className="block text-[11px] text-gray-500 font-normal">${modeS ? (x.sorti !== undefined ? 'sorti ' + (x.sorti || 0) + (x.reliquat ? ' · reliquat ' + x.reliquat : '') : 'ajouté') : 'stock ' + (x.stock === null || x.stock === undefined ? '—' : x.stock)}</span></span>${Stepper({ q: x.q, set: v => setGen({ ...gen, lignes: gen.lignes.map((y, j) => j === i ? { ...y, q: v } : y) }) })}</div>`)}
       ${!gen.lignes.length && html`<div className="p-4 text-sm text-gray-500">${modeS ? 'Rien n’est sorti depuis la dernière commande.' : 'Aucun article sous le seuil.'}</div>`}</div>
-    ${Input({ placeholder: '+ Ajouter un article à la commande', value: gen.q, onInput: e => setGen({ ...gen, q: e.target.value }) })}
-    ${gen.q.trim().length > 1 && html`<div className="flex flex-wrap gap-2">${d.liste.filter(x => !gen.lignes.some(y => y.nom === x.nom) && sansAcc(x.nom).includes(sansAcc(gen.q.trim()))).slice(0, 8).map(x => html`<button key=${x.nom} onClick=${() => setGen({ ...gen, q: '', lignes: [...gen.lignes, { nom: x.nom, stock: x.stock, q: 1 }] })} className="px-3 py-2 rounded-xl bg-teal-50 dark:bg-teal-950 text-teal-900 dark:text-teal-200 text-sm font-bold">+ ${x.nom}</button>`)}</div>`}
+    ${Ajout({ o: gen, set: setGen })}
     ${Area({ placeholder: 'Remarque pour la commande (facultatif)', value: gen.note, onInput: e => setGen({ ...gen, note: e.target.value }) })}
     <${Btn} onClick=${creer} c="bg-teal-900" disabled=${!gen.lignes.some(x => x.q > 0)}>Créer le bon de commande (PDF)</${Btn}></${Sheet}>`}
   </${Page}>`;
@@ -1666,6 +1708,11 @@ function Accueil({ moi, go, logout, dark, setDark }) {
   const badge = { remarques: d && ((d.nbATraiter != null ? d.nbATraiter : nbRem) || 0) + (d.nbAnomalies || 0) + (a(moi, 'bâtiment') ? d.nbCasernement || 0 : 0), liaison: d && d.nbMessages, mch: d && d.nbCH, taches: d && d.nbTaches, sondages: d && d.nbSondages, tta: d && d.nbTTA, entretien: d && a(moi, 'parc roulant') && d.nbEntretiens };
   const t = TUILES.filter(x => !d || !d.fonctions || d.fonctions[x[0]] !== false);
   const admin = moi.roles.includes('admin');
+  useEffect(() => { if (!d) return; let stop = false; const der = Number(store.get('precharge') || 0); if (Date.now() - der < 20 * 60e3) return;
+    store.set('precharge', String(Date.now()));
+    const fns = [['Vérifications', 'fiches'], ['Kits', 'kits'], ['Anomalies', 'remarques'], ['Pharmacie', 'pharmacie'], ['Annuaire', 'annuaire']].filter(([n]) => !d.fonctions || d.fonctions[n] !== false).map(x => x[1]);
+    (async () => { for (const fn of fns) { if (stop) return; try { await api(fn, J()); } catch (e) {} } })();
+    return () => { stop = true; }; }, [d]);
   const classe = SECTIONS.flatMap(x => x[1]);
   const groupes = [...SECTIONS.map(([n, ks]) => [n, ks.map(k => t.find(x => x[1] === k)).filter(Boolean)]), ['Autre', t.filter(x => !classe.includes(x[1]))]];
   const pg = d && d.prochaine;
@@ -1696,7 +1743,7 @@ function Accueil({ moi, go, logout, dark, setDark }) {
         <div className="flex items-center gap-2 mb-3 px-1"><span className="text-xs font-black tracking-wider text-gray-500 dark:text-gray-400 uppercase">Liens externes</span><span className="flex-1 h-px bg-gray-300/70 dark:bg-gray-700"></span></div>
         <div className="grid grid-cols-4 sm:grid-cols-6 gap-x-2 gap-y-4">${admin && d.drive && html`<button onClick=${() => window.open(d.drive, '_blank')} className="flex flex-col items-center gap-1.5 active:scale-95 transition"><span className="w-16 h-16 rounded-[20px] bg-white border border-gray-200 flex items-center justify-center shadow-lg"><svg width="34" height="30" viewBox="0 0 87 78"><path d="M6.6 66.9l3.9 6.7c.8 1.4 1.9 2.5 3.2 3.3L27.5 53H0c0 1.6.4 3.1 1.2 4.5z" fill="#0066da"/><path d="M43.7 25L29.9 1.1c-1.3.8-2.4 1.9-3.2 3.3L1.2 48.5C.4 49.9 0 51.4 0 53h27.5z" fill="#00ac47"/><path d="M73.6 76.9c1.3-.8 2.4-1.9 3.2-3.3l1.6-2.8 7.7-13.3c.8-1.4 1.2-2.9 1.2-4.5H59.8l5.9 11.5z" fill="#ea4335"/><path d="M43.7 25L57.5 1.1C56.1.3 54.6 0 53 0H34.4c-1.6 0-3.1.4-4.5 1.1z" fill="#00832d"/><path d="M59.8 53H27.5L13.7 76.9c1.4.8 2.9 1.1 4.5 1.1h51c1.6 0 3.1-.4 4.5-1.1z" fill="#2684fc"/><path d="M73.4 26.5L60.7 4.5c-.8-1.4-1.9-2.5-3.2-3.3L43.7 25l16.1 28h27.5c0-1.6-.4-3.1-1.2-4.5z" fill="#ffba00"/></svg></span><span className="text-[11px] font-bold text-center leading-tight">Drive du centre</span></button>`}${d.liens.map(l => { const hote = (() => { try { return new URL(l.URL).hostname; } catch (e) { return ''; } })();
           return html`<button key=${l.id} onClick=${() => l.URL ? ouvrirLien(l.URL) : alert('Le lien ' + l.Nom + ' n’est pas encore renseigné (Paramétrage › Fichiers).')} className=${'flex flex-col items-center gap-1.5 active:scale-95 transition ' + (l.URL ? '' : 'opacity-50')}>
-            <span className="relative w-16 h-16"><span className="w-16 h-16 rounded-[20px] bg-white flex items-center justify-center shadow-md border border-gray-200 overflow-hidden">${l.Logo ? html`<img src=${l.Logo} alt="" className="w-12 h-12 object-contain"/>` : /^tel:/.test(l.URL) ? html`<span className="w-full h-full flex items-center justify-center bg-green-600 text-white"><${Ico} n="tel" s=${26}/></span>` : /syope/i.test(l.Nom) ? html`<span className="w-full h-full flex items-center justify-center" style=${{ background: 'linear-gradient(135deg,#0b3d91,#1f8ef1)' }}><span className="font-title font-black text-white text-[13px] tracking-tight">SYOPE</span></span>` : hote ? html`<img src=${'https://www.google.com/s2/favicons?domain=' + hote + '&sz=128'} alt="" className="w-10 h-10 object-contain"/>` : html`<span className="font-title font-black text-xl text-nuit">${l.Nom.slice(0, 2)}</span>`}</span>${OK_LIENS && l.URL && html`<${PastilleOK}/>`}</span>
+            <span className="relative w-16 h-16"><span className="w-16 h-16 rounded-[20px] bg-white flex items-center justify-center shadow-md border border-gray-200 overflow-hidden">${l.Logo ? html`<img src=${l.Logo} alt="" className="w-12 h-12 object-contain"/>` : /navette/i.test(l.Nom) ? html`<span className="w-full h-full flex items-center justify-center text-white" style=${{ background: 'linear-gradient(135deg,#ea580c,#f59e0b)' }}><${Ico} n="camion" s=${30}/></span>` : /^tel:/.test(l.URL) ? html`<span className="w-full h-full flex items-center justify-center bg-green-600 text-white"><${Ico} n="tel" s=${26}/></span>` : /syope/i.test(l.Nom) ? html`<span className="w-full h-full flex items-center justify-center" style=${{ background: 'linear-gradient(135deg,#0b3d91,#1f8ef1)' }}><span className="font-title font-black text-white text-[13px] tracking-tight">SYOPE</span></span>` : hote ? html`<img src=${'https://www.google.com/s2/favicons?domain=' + hote + '&sz=128'} alt="" className="w-10 h-10 object-contain"/>` : html`<span className="font-title font-black text-xl text-nuit">${l.Nom.slice(0, 2)}</span>`}</span>${OK_LIENS && l.URL && html`<${PastilleOK}/>`}</span>
             <span className="text-[11px] font-bold text-center leading-tight">${l.Nom}</span></button>`; })}</div></section>`}
     </div></div>`;
 }
