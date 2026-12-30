@@ -329,7 +329,10 @@ const MOIS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 
 const JOURS = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
 // équipe d'une personne pour une année : colonne « Équipe <année> » la plus récente jusqu'à cette année, sinon la colonne « Équipe »
 const equipeAn = (p, y, base) => { const e = (p && p.equipes) || {}, ans = Object.keys(e).filter(a => +a <= +y && e[a]).sort(); return String(ans.length ? e[ans[ans.length - 1]] : (base !== undefined ? base : p.equipeBase !== undefined ? p.equipeBase : p.equipe || p['Équipe'] || '') || ''); };
-const EQ = { 1: ['#ffd200', '#111827'], 2: ['#c8102e', '#ffffff'], 3: ['#00b0f0', '#062a3a'], 4: ['#92d050', '#1a2e05'] };
+const EQ = { 1: ['#ffd200', '#111827'], 2: ['#c8102e', '#ffffff'], 3: ['#00b0f0', '#062a3a'], 4: ['#92d050', '#1a2e05'], 5: ['#7c3aed', '#ffffff'], 6: ['#f97316', '#111827'], 7: ['#db2777', '#ffffff'], 8: ['#0f766e', '#ffffff'], 9: ['#64748b', '#ffffff'] };
+// nombre d'équipes du centre (réglé dans Paramétrage › Planning, 4 par défaut)
+let NB_EQ = 4;
+const EQS = () => Array.from({ length: NB_EQ }, (_, i) => String(i + 1));
 const QUALIFS = ['PL', 'CE', 'CA1E', 'CATE', 'OPTAC', 'Formateur SUAP'];
 const ROLES = [['Admin', ['admin']], ['Responsable', ['responsable']], ['Chef de centre / adjoint', ['chef de centre', 'adjoint chef de centre']], ['Chef de garde / adjoint', ['chef de garde', 'adjoint chef de garde']], ['Pharmacie / désinfection', ['pharmacie', 'désinfection']], ['Habillement', ['habillement']], ['Manœuvres', ['manœuvres']], ['Amicale', ['amicale']], ['Comité', ['comité']], ['Formateur SUAP', ['formateur']], ['Formateur PPABE', ['formateur ppabe']], ['Formateur INC', ['formateur inc']], ['Responsable bâtiment', ['bâtiment']], ['Responsable parc roulant', ['parc roulant']], ['Responsable incendie', ['incendie']], ['Responsable petit matériel', ['petit matériel']]];
 const a = (moi, ...r) => moi && (moi.roles.includes('admin') || r.some(x => moi.roles.includes(x)));
@@ -422,6 +425,9 @@ function Planning({ back, moi }) {
   const annees = d ? [...new Set([new Date().getFullYear(), ...d.jours.map(x => +String(x.Date).slice(0, 4)).filter(Boolean)])].sort() : [an0];
   const an = annees.includes(an0) ? an0 : annees[0];
   const eqP = p => equipeAn(p, an);
+  if (d && d.nbEquipes) NB_EQ = d.nbEquipes;
+  // équipes de l'année affichée : celles du réglage, plus celles déjà présentes dans le planning de l'année (le passé ne bouge pas)
+  const eqsAn = d ? [...new Set([...EQS(), ...d.jours.filter(x => String(x.Date).startsWith(an + '-') && x['Équipe']).map(x => String(x['Équipe']))])].sort((x, y) => x - y) : EQS();
   const myEq = equipeAn(moi, an, moi.equipe).replace(/\D/g, '');
   const vaMois = k => { const t = an * 12 + m + k, y = Math.floor(t / 12); if (!annees.includes(y)) return; setAn(y); setM(((t % 12) + 12) % 12); setJour(null); };
   const peutMois = k => annees.includes(Math.floor((an * 12 + m + k) / 12));
@@ -458,13 +464,13 @@ function Planning({ back, moi }) {
       '.leg{display:flex;flex-wrap:wrap;gap:12px;padding:0 14px 10px;font-size:11px}.leg span{display:inline-flex;align-items:center;gap:5px}.leg em{width:14px;height:14px;border-radius:4px;display:inline-block}' +
       '.ev{padding:0 14px 14px;font-size:11px;columns:3}@media(max-width:700px){.ev{columns:1}}.ev li{margin:0 0 3px;break-inside:avoid}.pr{position:fixed;right:14px;bottom:14px;background:#c8102e;color:#fff;border:0;border-radius:12px;padding:12px 18px;font-weight:900;font-size:14px;box-shadow:0 6px 16px rgba(0,0,0,.25)}@media print{.pr{display:none}body{background:#fff}}' +
       '</style></head><body><div class="hd"><div class="lg">' + INITIALES + '</div><div><h1>Planning des gardes ' + an + '</h1><p>' + esc(moi.centre || '') + ' · ' + esc(titre) + ' · ' + esc(nomDe(moi)) + ' · édité le ' + fr(today()) + '</p></div></div><div class="bar"></div>' +
-      '<div class="g">' + mois + '</div><div class="leg">' + [1, 2, 3, 4].filter(e => !q || String(e) === q).map(e => '<span><em style="background:' + EQ[e][0] + '"></em>Équipe ' + e + '</span>').join('') +
+      '<div class="g">' + mois + '</div><div class="leg">' + eqsAn.filter(e => !q || String(e) === q).map(e => '<span><em style="background:' + EQ[e][0] + '"></em>Équipe ' + e + '</span>').join('') +
       '<span><em style="background:#7f1d1d"></em>P : posté</span><span><b>A</b> astreinte (remplacement)</span><span><b>▲</b> manœuvre</span><span><b>★</b> amicale</span>' + (aComite ? '<span><b>◆</b> comité de centre</span>' : '') + '</div>' + (evs.length ? '<ul class="ev">' + evs.join('') + '</ul>' : '') +
       '<button class="pr" onclick="window.print()">Imprimer / PDF</button></body></html>';
     const pdf = '<html><head><meta charset="utf-8"><style>@page{size:A4 landscape;margin:8mm}body{font-family:Arial,sans-serif;color:#111827;margin:0}</style></head><body>' +
       '<table style="width:100%;background:#c8102e;color:#ffffff"><tr><td style="width:40pt;padding:6pt"><div style="background:#ffd200;color:#c8102e;font-weight:bold;text-align:center;width:30pt;height:30pt;line-height:30pt;border-radius:15pt">' + INITIALES + '</div></td><td style="padding:6pt"><div style="font-size:15pt;font-weight:bold">Planning des gardes ' + an + '</div><div style="font-size:8pt">' + esc(moi.centre || '') + ' · ' + esc(titre) + ' · ' + esc(nomDe(moi)) + ' · édité le ' + fr(today()) + '</div></td></tr></table>' +
       '<div style="height:4pt;background:#ffd200"></div><table style="width:100%">' + [0, 1, 2].map(r => '<tr>' + cp.slice(r * 4, r * 4 + 4).join('') + '</tr>').join('') + '</table>' +
-      '<div style="font-size:7pt;padding:4pt">' + [1, 2, 3, 4].filter(e => !q || String(e) === q).map(e => '<span style="background:' + EQ[e][0] + ';color:' + EQ[e][1] + ';padding:1pt 4pt;font-weight:bold">Équipe ' + e + '</span> ').join('') + '<span style="background:#7f1d1d;color:#fff;padding:1pt 4pt;font-weight:bold">P posté</span> A astreinte · ▲ manœuvre · ★ amicale' + (aComite ? ' · ◆ comité de centre' : '') + '</div>' +
+      '<div style="font-size:7pt;padding:4pt">' + eqsAn.filter(e => !q || String(e) === q).map(e => '<span style="background:' + EQ[e][0] + ';color:' + EQ[e][1] + ';padding:1pt 4pt;font-weight:bold">Équipe ' + e + '</span> ').join('') + '<span style="background:#7f1d1d;color:#fff;padding:1pt 4pt;font-weight:bold">P posté</span> A astreinte · ▲ manœuvre · ★ amicale' + (aComite ? ' · ◆ comité de centre' : '') + '</div>' +
       (evs.length ? '<div style="font-size:7pt;padding:0 4pt">' + evs.map(x => x.replace(/<\/?li>/g, '')).join(' &nbsp;·&nbsp; ') + '</div>' : '') + '</body></html>';
     ouvrirExport({ nom: 'Planning ' + an + ' - ' + titre, fichier: 'Planning ' + an + ' - ' + titre + '.html', txt: page, type: 'text/html;charset=utf-8', pdfHtml: pdf }); };
   const saveRep = async () => { try { let res; for (const r of rep.lignes) res = await api('ajouter', J(), 'Remplacements', { Date: rep.date, Remplacé: nomDe(moi), Remplaçant: r.qui, De: r.tout ? '' : r.de, À: r.tout ? '' : r.a, 'Saisi par': moi.id, Le: today() });
@@ -474,7 +480,7 @@ function Planning({ back, moi }) {
     ${tab === 'gardes' && d && html`
       ${(() => { const ast = d.remplacements.filter(r => r['Remplaçant'] === nomDe(moi) && r.Date >= today()).sort((x, y) => x.Date < y.Date ? -1 : 1);
         return ast.length > 0 && html`<div className="rounded-2xl bg-orange-50 dark:bg-orange-950 border-2 border-orange-300 p-3 flex flex-col gap-1"><div className="text-xs font-black text-orange-800 dark:text-orange-200">MES ASTREINTES (REMPLACEMENTS)</div>${ast.map(r => html`<button key=${r.id} onClick=${() => { setAn(+r.Date.slice(0, 4)); setM(+r.Date.slice(5, 7) - 1); setJour(r.Date); }} className="text-left text-sm"><b>${JOURS[new Date(r.Date + 'T12:00:00').getDay()]} ${fr(r.Date)}</b> · remplace ${r['Remplacé']} · ${r.De ? 'de ' + r.De + ' à ' + r['À'] : 'toute la garde'}</button>`)}</div>`; })()}
-      <div className="flex gap-2 overflow-x-auto">${[['moi', 'Mon équipe'], ['tous', 'Toutes'], ['1', 'E1'], ['2', 'E2'], ['3', 'E3'], ['4', 'E4']].map(([k, t]) => html`<button key=${k} onClick=${() => setF(k)} className=${'px-3 h-9 rounded-full text-xs font-black border-2 whitespace-nowrap ' + (f === k ? 'bg-nuit text-white border-nuit' : 'bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700')} style=${EQ[k] && f === k ? { background: EQ[k][0], color: EQ[k][1], borderColor: EQ[k][0] } : null}>${t}</button>`)}</div>
+      <div className="flex gap-2 overflow-x-auto">${[['moi', 'Mon équipe'], ['tous', 'Toutes'], ...eqsAn.map(e => [e, 'E' + e])].map(([k, t]) => html`<button key=${k} onClick=${() => setF(k)} className=${'px-3 h-9 rounded-full text-xs font-black border-2 whitespace-nowrap ' + (f === k ? 'bg-nuit text-white border-nuit' : 'bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700')} style=${EQ[k] && f === k ? { background: EQ[k][0], color: EQ[k][1], borderColor: EQ[k][0] } : null}>${t}</button>`)}</div>
       <${Card}><div className="flex items-center justify-between"><button onClick=${() => vaMois(-1)} disabled=${!peutMois(-1)} aria-label="Mois précédent" className="w-10 h-10 rounded-xl border disabled:opacity-30">‹</button><b className="font-title">${MOIS[m]} ${an}</b><button onClick=${() => vaMois(1)} disabled=${!peutMois(1)} aria-label="Mois suivant" className="w-10 h-10 rounded-xl border disabled:opacity-30">›</button></div>
         ${annees.length > 1 && html`<div className="flex justify-center gap-1">${annees.map(y => html`<button key=${y} onClick=${() => { setAn(y); setJour(null); }} className=${'h-8 px-3 rounded-full text-xs font-black border-2 ' + (y === an ? 'bg-orange-600 border-orange-600 text-white' : 'border-gray-200 dark:border-gray-700')}>${y}</button>`)}</div>`}
         <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-bold text-gray-500">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((x, i) => html`<span key=${i}>${x}</span>`)}</div>
@@ -546,7 +552,7 @@ function GardePoste({ back, moi }) {
   const couper = () => { const der = ed.cr[ed.cr.length - 1]; const cr = ed.cr.length === 1 ? [{ ...ed.cr[0], de: ed.cr[0].de || '09:00', a: ed.cr[0].a || '14:00' }, { de: '14:00', a: '19:00', p: [] }] : [...ed.cr, { de: der.a || '', a: '', p: [] }]; setEd({ ...ed, cr, k: cr.length - 1 }); };
   const valide = ed && ed.cr.every(c => c.p.length) && (ed.cr.length === 1 || ed.cr.every(c => c.de && c.a));
   return html`<${Page} titre="Garde posté" sous="Samedi · 3 personnes en posté" back=${back} color="bg-red-900"><${Loading} d=${d} err=${err} load=${load}><${Wrap}>
-    ${Chips({ val: fe, set: setFe, items: ['Toutes', '1', '2', '3', '4'] })}
+    ${Chips({ val: fe, set: setFe, items: ['Toutes', ...EQS()] })}
     <div className="text-xs text-gray-500">Samedis de l’année à venir${fe !== 'Toutes' ? ' où l’équipe ' + fe + ' est de garde' : ''} · ${liste.length} samedi(s). Posté de 9 h à 19 h. « Couper » la partage en créneaux : une partie de la journée par certaines personnes, la suite par d’autres.</div>
     ${liste.map(iso => { const e = eqDe(iso), cr = creneaux(iso), r = ligne(iso);
       return html`<${Card} key=${iso}><div className="flex items-center gap-3"><span className="w-12 h-12 rounded-xl flex items-center justify-center font-black shrink-0" style=${e && EQ[e] ? { background: EQ[e][0], color: EQ[e][1] } : { background: '#e5e7eb' }}>${e ? 'E' + e : '—'}</span>
@@ -561,7 +567,7 @@ function GardePoste({ back, moi }) {
         <button onClick=${e => { e.stopPropagation(); const cr = ed.cr.filter((x, j) => j !== k); setEd({ ...ed, cr, k: 0 }); }} aria-label="Retirer le créneau" className="w-9 h-9 shrink-0 rounded-xl border-2 border-red-200 text-red-600 font-black">✕</button></div>
       <div className="text-xs text-gray-600 dark:text-gray-300">${c.p.length ? c.p.join(', ') : 'Touchez ce créneau puis choisissez les personnes'}</div></div>`)}</div>`}
     <button onClick=${couper} className="h-10 rounded-xl border-2 border-dashed border-red-900 text-red-900 dark:text-red-200 text-sm font-bold">${ed.cr.length > 1 ? '+ Ajouter un créneau' : '✂ Couper la posté en créneaux'}</button>
-    ${Chips({ val: fp, set: setFp, items: ['Toutes', '1', '2', '3', '4'] })}
+    ${Chips({ val: fp, set: setFp, items: ['Toutes', ...EQS()] })}
     <div className="text-xs font-bold text-gray-500">${ed.cr.length > 1 ? 'Créneau ' + (ed.k + 1) + ' · ' : ''}${ed.cr[ed.k].p.length} / 3 choisies</div>
     <div className="flex flex-wrap gap-1.5 max-h-[32vh] overflow-y-auto">${eff.filter(p => fp === 'Toutes' || String(p['Équipe']) === fp || ed.cr[ed.k].p.includes(p.Complet)).sort((x, y) => x.Complet.localeCompare(y.Complet, 'fr')).map(p => { const cur = ed.cr[ed.k].p, on = cur.includes(p.Complet);
       return html`<button key=${p.id} disabled=${!on && cur.length >= 3} onClick=${() => upCr(ed.k, { p: on ? cur.filter(x => x !== p.Complet) : [...cur, p.Complet] })} className=${'min-h-[36px] px-3 rounded-full border-2 text-sm font-bold disabled:opacity-40 ' + (on ? 'bg-red-900 border-red-900 text-white' : 'border-gray-200 dark:border-gray-600')}>${p.Complet}${p['Équipe'] ? ' · E' + p['Équipe'] : ''}</button>`; })}</div>
@@ -593,7 +599,7 @@ function MaterielCH({ back, moi }) {
 
 // ---------- liaison et transmissions ----------
 // lecture par équipe : on touche l'équipe qui a lu (un second toucher annule)
-const EqLu = ({ m, lire }) => html`<span className="flex gap-1">${['1', '2', '3', '4'].map(e => { const ok = (m.equipesLu || []).includes(e);
+const EqLu = ({ m, lire }) => html`<span className="flex gap-1">${EQS().map(e => { const ok = (m.equipesLu || []).includes(e);
   return html`<button key=${e} disabled=${!lire} onClick=${() => lire && lire(m, e)} aria-label=${'Lu par l’équipe ' + e} className="w-10 h-8 rounded-lg text-xs font-black flex items-center justify-center transition" style=${ok ? { background: EQ[e][0], color: EQ[e][1] } : { border: '2px dashed #cbd5e1', color: '#94a3b8' }}>${ok ? '✓ ' : ''}E${e}</button>`; })}</span>`;
 function CarteLiaison({ m, moi, lire }) {
   return html`<${Card} c=${m.clos ? 'opacity-70' : 'border-l-4 border-yellow-400'}><div className="flex items-center gap-2 flex-wrap">${m['Équipe'] && m['Équipe'] !== 'Toutes' && html`<${Pill} t=${m['Équipe']}/>`}<span className="text-xs text-gray-500 flex-1">${fr(m.Date)} · ${m.Auteur}</span>${m.clos && html`<${Pill} t="CLOS" c="bg-green-100 text-green-800"/>`}</div>
@@ -631,7 +637,7 @@ function Taches({ back, moi }) {
         <div className="flex-1"><div className="font-bold">${t.Titre}</div><div className="text-xs text-gray-500">${t.Pour}${t['Échéance'] ? ' · avant le ' + fr(t['Échéance']) : ''}${t.Statut === 'Faite' ? ' · faite par ' + t['Faite par'] + ' le ' + fr(t.Le) : ''}</div></div></div></${Card}>`) : html`<${Vide} t="Aucune tâche."/>`}
     </${Wrap}></${Loading}>
     ${n && html`<${Sheet} titre="Nouvelle tâche" close=${() => setN(null)}>${Input({ placeholder: 'Tâche', value: n.Titre, onInput: e => setN({ ...n, Titre: e.target.value }) })}
-      ${Chips({ val: n.Pour, set: v => setN({ ...n, Pour: v }), items: ['Toutes les équipes', 'E1', 'E2', 'E3', 'E4'] })}<label className="text-sm font-bold">Échéance ${Input({ type: 'date', value: n['Échéance'], onInput: e => setN({ ...n, Échéance: e.target.value }) })}</label>
+      ${Chips({ val: n.Pour, set: v => setN({ ...n, Pour: v }), items: ['Toutes les équipes', ...EQS().map(e => 'E' + e)] })}<label className="text-sm font-bold">Échéance ${Input({ type: 'date', value: n['Échéance'], onInput: e => setN({ ...n, Échéance: e.target.value }) })}</label>
       <${Btn} onClick=${add} c="bg-green-700" disabled=${!n.Titre}>Ajouter</${Btn}></${Sheet}>`}
   </${Page}>`;
 }
@@ -1578,7 +1584,7 @@ function Organigramme({ back }) {
   const R = [['chef de centre', 'Chef de centre et adjoint'], ['chef de garde', 'Chefs de garde et adjoints'], ['pharmacie', 'Pharmacie et désinfection'], ['habillement', 'Habillement'], ['manœuvres', 'Manœuvres'], ['formateur', 'Formateurs'], ['amicale', 'Amicale'], ['comité', 'Comité de centre'], ['bâtiment', 'Responsable bâtiment'], ['parc roulant', 'Responsable parc roulant'], ['incendie', 'Responsable incendie'], ['petit matériel', 'Responsable petit matériel']];
   return html`<${Page} titre="Organigramme" back=${back} color="bg-slate-700"><${Loading} d=${c} err=${err} load=${load}><${Wrap}>
     ${c && R.map(([k, t]) => { const l = c.filter(x => x.roles.includes(k)); return l.length > 0 && html`<${Card} key=${k}><div className="text-xs font-black text-gray-500 uppercase">${t}</div><div className="flex flex-wrap gap-1.5">${l.map(x => html`<span key=${x.id} className="px-3 py-1.5 rounded-full bg-gray-100 dark:bg-gray-700 text-sm font-bold">${x.prenom} ${x.nom}${x.equipe ? ' · E' + x.equipe : ''}</span>`)}</div></${Card}>`; })}
-    ${p && [1, 2, 3, 4].map(e => html`<${Card} key=${e}><div className="text-xs font-black uppercase" style=${{ color: e === 1 ? '#a16207' : EQ[e][0] }}>Équipe ${e}</div><div className="flex flex-wrap gap-1.5">${p.effectif.filter(x => String(x['Équipe']) === String(e)).map(x => html`<span key=${x.Nom} className="px-2.5 py-1 rounded-full text-xs font-bold" style=${{ background: EQ[e][0], color: EQ[e][1] }}>${x.Nom}</span>`)}</div></${Card}>`)}
+    ${p && EQS().map(Number).map(e => html`<${Card} key=${e}><div className="text-xs font-black uppercase" style=${{ color: e === 1 ? '#a16207' : EQ[e][0] }}>Équipe ${e}</div><div className="flex flex-wrap gap-1.5">${p.effectif.filter(x => String(x['Équipe']) === String(e)).map(x => html`<span key=${x.Nom} className="px-2.5 py-1 rounded-full text-xs font-bold" style=${{ background: EQ[e][0], color: EQ[e][1] }}>${x.Nom}</span>`)}</div></${Card}>`)}
     <div className="text-xs text-gray-500 text-center">Rôles, équipes et qualifications se règlent dans Paramétrage, ou dans l’onglet Comptes du tableur.</div>
   </${Wrap}></${Loading}></${Page}>`;
 }
@@ -1631,7 +1637,7 @@ function PlanningAdmin() {
   const auj = new Date().getFullYear();
   const [d, setD] = useState(null), [cs, setCs] = useState(null), [err, setErr] = useState('');
   const [an, setAn] = useState(auj), [m, setM] = useState(new Date().getMonth()), [vue, setVue] = useState('gardes');
-  const [pin, setPin] = useState('1'), [ed, setEd] = useState({}), [eqEd, setEqEd] = useState({}), [busy, setBusy] = useState(false), [msg, setMsg] = useState(''), [col, setCol] = useState(null);
+  const [pin, setPin] = useState('1'), [mode, setMode] = useState(store.get('planMode') || 'jour'), [debS, setDebS] = useState(Number(store.get('planDebSem') || 0)), [rot, setRot] = useState(null), [nbB, setNbB] = useState(false), [ed, setEd] = useState({}), [eqEd, setEqEd] = useState({}), [busy, setBusy] = useState(false), [msg, setMsg] = useState(''), [col, setCol] = useState(null);
   useEffect(() => { api('planning', J()).then(setD).catch(setErr); api('comptes', J()).then(setCs).catch(setErr); }, []);
   useEffect(() => { if (!msg) return; const t = setTimeout(() => setMsg(''), 3000); return () => clearTimeout(t); }, [msg]);
   if (err) return html`<div className="text-sm text-red-600">${String(err)}</div>`;
@@ -1644,19 +1650,30 @@ function PlanningAdmin() {
   const cases = () => { const first = new Date(an, m, 1), out = []; for (let i = 0; i < (first.getDay() + 6) % 7; i++) out.push(null); for (let k = 1; k <= nbJ(an, m); k++) out.push(k); return out; };
   const nbModifs = Object.keys(ed).filter(x => ed[x] !== (base[x] || '')).length;
   const remplis = y => { let n = 0; for (let mm = 0; mm < 12; mm++) for (let k = 1; k <= nbJ(y, mm); k++) if (val(iso(y, mm, k))) n++; return n; };
-  const touche = x => setEd({ ...ed, [x]: val(x) === pin ? '' : pin });
-  // reprend le cycle de 28 jours de l'année d'avant (décembre, souvent particulier, n'est pas pris comme modèle)
-  const rotation = () => { const n = {}, dJ = t => new Date(t.getTime() - 28 * 864e5); let manque = 0;
-    for (let mm = 0; mm < 12; mm++) for (let k = 1; k <= nbJ(an, mm); k++) { let t = new Date(an, mm, k, 12), e = '';
-      for (let i = 0; i < 40 && !e; i++) { t = dJ(t); const x = iso(t.getFullYear(), t.getMonth(), t.getDate()); if (t.getMonth() !== 11) e = val(x); }
-      if (e) n[iso(an, mm, k)] = e; else manque++; }
-    if (!Object.keys(n).length) { alert('Aucune garde trouvée l’année précédente : saisissez au moins un mois de ' + (an - 1) + '.'); return; }
-    setEd({ ...ed, ...n }); setMsg('Rotation ' + (an - 1) + ' prolongée sur ' + an + ' : vérifiez décembre puis enregistrez.' + (manque ? ' ' + manque + ' jour(s) sans modèle.' : '')); };
-  const coller = () => { const l = col.t.split(/\n/).map(x => x.replace(/[^0-4]/g, '')).filter(Boolean);
+  // par semaine : un toucher remplit les 7 jours, à partir du jour de relève choisi (lundi par défaut)
+  const semaineDe = x => { const t = new Date(x + 'T12:00:00'), dec = ((t.getDay() + 6) % 7 - debS + 7) % 7; return Array.from({ length: 7 }, (_, i) => { const u = new Date(t.getTime() + (i - dec) * 864e5); return iso(u.getFullYear(), u.getMonth(), u.getDate()); }); };
+  const touche = x => { if (mode === 'jour') { setEd({ ...ed, [x]: val(x) === pin ? '' : pin }); return; }
+    const sem = semaineDe(x), deja = sem.every(y => val(y) === pin), n = {}; sem.forEach(y => { n[y] = deja ? '' : pin; }); setEd({ ...ed, ...n }); };
+  // rotation : la durée du cycle est trouvée toute seule à partir des jours déjà saisis avant la date de départ.
+  // En partant du 1er janvier, décembre de l'année d'avant (souvent particulier) n'est pas pris comme modèle.
+  const jour0 = x => new Date(x + 'T12:00:00'), isoD = t => iso(t.getFullYear(), t.getMonth(), t.getDate()), plusJ = (t, k) => new Date(t.getTime() + k * 864e5);
+  const cycle = (dep, force) => { const fin = dep.endsWith('-01-01') ? (+dep.slice(0, 4) - 1) + '-12-01' : dep, f = jour0(fin), v = k => val(isoD(plusJ(f, -k)));
+    const de = P => { const modele = Array.from({ length: P }, (_, i) => v(P - i)); return { P, fin, modele, eqs: [...new Set(modele.filter(Boolean))].sort(), force: !!force }; };
+    if (force) return force >= 2 && force <= 120 && de(force).modele.some(Boolean) ? de(force) : null;
+    for (let P = 2; P <= 70; P++) { let ok = 0, ko = 0; const K = Math.max(P, 7); for (let k = 1; k <= K; k++) { const a = v(k), b = v(k + P); if (a && b) { if (a === b) ok++; else ko++; } }
+      if (!ko && ok >= K - 1) return de(P); }
+    return null; };
+  const remplirRotation = () => { const cy = cycle(rot.dep) || cycle(rot.dep, rot.P); if (!cy) return; const f0 = plusJ(jour0(cy.fin), -cy.P), n = {};
+    for (let t = jour0(rot.dep); t.getFullYear() === an; t = plusJ(t, 1)) { const k = Math.round((t - f0) / 864e5); n[isoD(t)] = cy.modele[((k % cy.P) + cy.P) % cy.P]; }
+    setEd({ ...ed, ...n }); setRot(null); setMsg('Rotation de ' + cy.P + ' jours prolongée du ' + fr(rot.dep) + ' au 31/12/' + an + ' : vérifiez décembre puis enregistrez.'); };
+  const coller = () => { const l = col.t.split(/\n/).map(x => x.replace(/[^0-9]/g, '')).filter(Boolean);
     if (l.length !== 12) { alert('Il faut 12 lignes (une par mois, de janvier à décembre). Lignes trouvées : ' + l.length + '.'); return; }
     const faux = l.map((x, mm) => x.length !== nbJ(an, mm) ? MOIS[mm] + ' (' + x.length + ' chiffres au lieu de ' + nbJ(an, mm) + ')' : '').filter(Boolean);
     if (faux.length) { alert('Nombre de jours incorrect : ' + faux.join(', ') + '.'); return; }
+    const trop = [...new Set(l.join('').replace(/0/g, '').split('').filter(ch => +ch > NB_EQ))]; if (trop.length) { alert('Équipe(s) ' + trop.join(', ') + ' inconnue(s) : réglez d’abord le nombre d’équipes (' + NB_EQ + ' actuellement).'); return; }
     const n = {}; l.forEach((x, mm) => [...x].forEach((ch, k) => { n[iso(an, mm, k + 1)] = ch === '0' ? '' : ch; })); setEd({ ...ed, ...n }); setCol(null); setMsg('Année ' + an + ' collée : vérifiez puis enregistrez.'); };
+  const majNb = async n => { setNbB(true); try { const r = await api('majNbEquipes', J(), n); NB_EQ = r.nbEquipes || n; setD(r); if (+pin > NB_EQ) setPin('1'); setMsg('Le centre a maintenant ' + NB_EQ + ' équipes.'); } catch (e) { alert(e); } finally { setNbB(false); } };
+  if (d.nbEquipes) NB_EQ = d.nbEquipes;
   const sauver = async () => { setBusy(true); try { const jours = Object.keys(ed).filter(x => ed[x] !== (base[x] || '')).sort().map(x => [x, ed[x]]);
       setD(await api('majPlanning', J(), jours)); setEd({}); setMsg(jours.length + ' jour(s) enregistré(s).'); } catch (e) { alert(e); } finally { setBusy(false); } };
   // équipes de l'année
@@ -1664,38 +1681,53 @@ function PlanningAdmin() {
   const eqDe = p => eqEd[p.id] !== undefined ? eqEd[p.id] : propre(p) || herite(p);
   const nbEq = Object.keys(eqEd).length;
   const sauverEq = async () => { setBusy(true); try { setCs(await api('majEquipesAnnee', J(), String(an), eqEd)); setEqEd({}); setMsg('Équipes ' + an + ' enregistrées.'); api('planning', J()).then(setD).catch(() => {}); } catch (e) { alert(e); } finally { setBusy(false); } };
-  const parEq = [1, 2, 3, 4].map(e => cs.filter(p => eqDe(p) === String(e)).length);
+  const parEq = EQS().map(e => cs.filter(p => eqDe(p) === e).length);
   const chip = (on, bg, fg) => ({ background: on ? bg : 'transparent', color: on ? fg : 'inherit', borderColor: bg });
   const changerAn = y => { if ((nbModifs || nbEq) && !confirm('Des modifications ne sont pas enregistrées. Changer d’année quand même ?')) return; setEd({}); setEqEd({}); setAn(y); };
   return html`<div className="flex flex-col gap-3">
     <div className="flex gap-2 overflow-x-auto">${annees.map(y => html`<button key=${y} onClick=${() => changerAn(y)} className=${'shrink-0 h-10 px-4 rounded-xl border-2 text-sm font-black ' + (y === an ? 'bg-orange-600 border-orange-600 text-white' : 'border-gray-200 dark:border-gray-700')}>${y}<span className="block text-[10px] font-bold opacity-80 -mt-0.5">${remplis(y) ? remplis(y) + ' j' : 'vide'}</span></button>`)}</div>
+    <div className="flex items-center gap-3 rounded-2xl bg-white dark:bg-gray-800 shadow-sm p-3"><div className="flex-1"><div className="text-sm font-black">Nombre d’équipes du centre</div><div className="text-[11px] text-gray-500">Pour tout le centre. Les années passées ne bougent pas.</div></div>
+      <button onClick=${() => majNb(NB_EQ - 1)} disabled=${nbB || NB_EQ <= 2} aria-label="Une équipe de moins" className="w-10 h-10 rounded-xl border-2 border-gray-300 dark:border-gray-600 font-black disabled:opacity-30">−</button>
+      <b className="w-8 text-center font-title text-xl">${NB_EQ}</b>
+      <button onClick=${() => majNb(NB_EQ + 1)} disabled=${nbB || NB_EQ >= 8} aria-label="Une équipe de plus" className="w-10 h-10 rounded-xl bg-orange-600 text-white font-black disabled:opacity-30">+</button></div>
     <${Tabs} val=${vue} set=${setVue} items=${[['gardes', 'Gardes ' + an], ['equipes', 'Équipes ' + an]]} c="bg-orange-600"/>
     ${msg && html`<div className="rounded-xl bg-green-50 dark:bg-green-950 text-sapin dark:text-green-300 p-3 text-sm font-bold">✓ ${msg}</div>`}
     ${vue === 'gardes' && html`
-      <div className="text-xs text-gray-500">Choisissez une équipe, puis touchez les jours. Toucher de nouveau un jour de cette équipe le vide.</div>
-      <div className="grid grid-cols-5 gap-1.5">${['1', '2', '3', '4', ''].map(e => html`<button key=${e || 'x'} onClick=${() => setPin(e)} className="h-11 rounded-xl border-2 text-sm font-black" style=${e ? chip(pin === e, EQ[e][0], EQ[e][1]) : chip(pin === '', '#6b7280', '#ffffff')}>${e ? 'E' + e : 'Aucune'}</button>`)}</div>
+      <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-gray-100 dark:bg-gray-800">${[['jour', 'Garde au jour'], ['semaine', 'Garde à la semaine']].map(([k, t]) => html`<button key=${k} onClick=${() => { setMode(k); store.set('planMode', k); }} className=${'h-10 rounded-xl text-sm font-black ' + (mode === k ? 'bg-white dark:bg-gray-900 shadow text-orange-700 dark:text-orange-300' : 'text-gray-500')}>${t}</button>`)}</div>
+      ${mode === 'semaine' && html`<label className="flex items-center gap-2 text-sm font-bold">Relève le <select value=${debS} onChange=${e => { setDebS(+e.target.value); store.set('planDebSem', e.target.value); }} aria-label="Jour de relève" className="flex-1 h-10 rounded-xl border-2 border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-2">${['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'].map((j, i) => html`<option key=${i} value=${i}>${j}</option>`)}</select></label>`}
+      <div className="text-xs text-gray-500">${mode === 'jour' ? 'Choisissez une équipe, puis touchez les jours. Toucher de nouveau un jour de cette équipe le vide.' : 'Choisissez une équipe, puis touchez un jour : toute sa semaine (7 jours à partir de la relève) passe à cette équipe. La rotation se prolonge pareil.'}</div>
+      <div className="grid gap-1.5" style=${{ gridTemplateColumns: 'repeat(' + Math.min(NB_EQ + 1, 6) + ', minmax(0, 1fr))' }}>${[...EQS(), ''].map(e => html`<button key=${e || 'x'} onClick=${() => setPin(e)} className="h-11 rounded-xl border-2 text-sm font-black" style=${e ? chip(pin === e, EQ[e][0], EQ[e][1]) : chip(pin === '', '#6b7280', '#ffffff')}>${e ? 'E' + e : 'Aucune'}</button>`)}</div>
       <${Card}><div className="flex items-center justify-between"><button onClick=${() => setM(Math.max(0, m - 1))} disabled=${m === 0} aria-label="Mois précédent" className="w-10 h-10 rounded-xl border disabled:opacity-30">‹</button><b className="font-title">${MOIS[m]} ${an}</b><button onClick=${() => setM(Math.min(11, m + 1))} disabled=${m === 11} aria-label="Mois suivant" className="w-10 h-10 rounded-xl border disabled:opacity-30">›</button></div>
         <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-bold text-gray-500">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((x, i) => html`<span key=${i}>${x}</span>`)}</div>
         <div className="grid grid-cols-7 gap-1">${cases().map((k, i) => { if (!k) return html`<span key=${i}></span>`; const x = iso(an, m, k), e = val(x), modif = ed[x] !== undefined && ed[x] !== (base[x] || '');
           return html`<button key=${i} onClick=${() => touche(x)} aria-label=${k + ' ' + MOIS[m] + (e ? ' : équipe ' + e : ' : aucune équipe')} className=${'aspect-square rounded-xl flex flex-col items-center justify-center text-sm font-black relative transition active:scale-95 ' + (e ? '' : 'bg-gray-100 dark:bg-gray-800 text-gray-400')} style=${e ? { background: EQ[e][0], color: EQ[e][1] } : {}}>${k}<span className="text-[9px] font-bold opacity-80">${e ? 'E' + e : ''}</span>${modif && html`<span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-nuit dark:bg-white ring-2 ring-white dark:ring-gray-900"></span>`}</button>`; })}</div>
-        <div className="grid grid-cols-4 gap-1 text-center text-[11px] font-bold">${[1, 2, 3, 4].map(e => { let n = 0; for (let k = 1; k <= nbJ(an, m); k++) if (val(iso(an, m, k)) === String(e)) n++; return html`<span key=${e} className="rounded-lg py-1" style=${{ background: EQ[e][0], color: EQ[e][1] }}>E${e} · ${n} j</span>`; })}</div></${Card}>
+        <div className="grid gap-1 text-center text-[11px] font-bold" style=${{ gridTemplateColumns: 'repeat(' + Math.min(NB_EQ, 4) + ', minmax(0, 1fr))' }}>${EQS().map(Number).map(e => { let n = 0; for (let k = 1; k <= nbJ(an, m); k++) if (val(iso(an, m, k)) === String(e)) n++; return html`<span key=${e} className="rounded-lg py-1" style=${{ background: EQ[e][0], color: EQ[e][1] }}>E${e} · ${n} j</span>`; })}</div></${Card}>
       <div className="grid grid-cols-2 gap-2">
-        <button onClick=${rotation} className="min-h-[48px] px-2 rounded-xl border-2 border-orange-600 text-orange-700 dark:text-orange-300 text-sm font-bold">↻ Prolonger la rotation de ${an - 1}</button>
+        <button onClick=${() => setRot({ dep: an + '-01-01', P: mode === 'semaine' ? NB_EQ * 7 : 0 })} className="min-h-[48px] px-2 rounded-xl border-2 border-orange-600 text-orange-700 dark:text-orange-300 text-sm font-bold">↻ Prolonger la rotation</button>
         <button onClick=${() => setCol({ t: '' })} className="min-h-[48px] px-2 rounded-xl border-2 border-gray-300 dark:border-gray-600 text-sm font-bold">📋 Coller l’année entière</button></div>
       ${nbModifs > 0 && html`<div className="sticky bottom-3 grid grid-cols-[auto_1fr] gap-2"><button onClick=${() => setEd({})} disabled=${busy} className="h-12 px-4 rounded-xl border-2 border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 font-bold text-sm">Annuler</button>
         <${Btn} onClick=${sauver} c="bg-orange-600" disabled=${busy}>${busy ? 'Enregistrement…' : 'Enregistrer ' + nbModifs + ' jour' + (nbModifs > 1 ? 's' : '')}</${Btn}></div>`}`}
     ${vue === 'equipes' && html`
       <div className="text-xs text-gray-500">Les équipes changent chaque année : elles sont rangées dans la colonne « Équipe ${an} » de l’onglet Comptes. Le 1er janvier, l’appli passe toute seule aux équipes de la nouvelle année (planning, « Mon équipe », mails).</div>
-      <div className="grid grid-cols-4 gap-1 text-center text-xs font-black">${parEq.map((n, i) => html`<span key=${i} className="rounded-xl py-2" style=${{ background: EQ[i + 1][0], color: EQ[i + 1][1] }}>E${i + 1}<br/>${n} agent${n > 1 ? 's' : ''}</span>`)}</div>
+      <div className="grid gap-1 text-center text-xs font-black" style=${{ gridTemplateColumns: 'repeat(' + Math.min(NB_EQ, 4) + ', minmax(0, 1fr))' }}>${parEq.map((n, i) => html`<span key=${i} className="rounded-xl py-2" style=${{ background: EQ[i + 1][0], color: EQ[i + 1][1] }}>E${i + 1}<br/>${n} agent${n > 1 ? 's' : ''}</span>`)}</div>
       <div className="text-xs text-gray-500">Sans réglage pour ${an}, chacun garde son équipe de l’année d’avant (pastille pâle). Touchez seulement ceux qui changent d’équipe.</div>
       <${Card}>${cs.slice().sort((x, y) => (eqDe(x) || '9').localeCompare(eqDe(y) || '9') || (x.nom + x.prenom).localeCompare(y.nom + y.prenom, 'fr')).map(p => { const e = eqDe(p), avant = equipeAn(p, an - 1), fixe = eqEd[p.id] !== undefined || !!propre(p);
         return html`<div key=${p.id} className="flex items-center gap-2 py-1.5 border-b border-gray-100 dark:border-gray-800 last:border-0">
           <div className="flex-1 min-w-0"><div className="text-sm font-bold truncate">${p.prenom} ${p.nom}</div><div className="text-[11px] text-gray-500">${avant ? 'En ' + (an - 1) + ' : E' + avant : 'Pas d’équipe en ' + (an - 1)}${eqEd[p.id] !== undefined ? ' · modifié' : !fixe && e ? ' · repris tel quel' : ''}</div></div>
-          ${['1', '2', '3', '4'].map(x => html`<button key=${x} onClick=${() => setEqEd({ ...eqEd, [p.id]: e === x && fixe ? '' : x })} aria-label=${'Équipe ' + x + ' pour ' + p.prenom + ' ' + p.nom} className=${'w-9 h-9 rounded-lg border-2 text-xs font-black ' + (e === x && !fixe ? 'opacity-40' : '')} style=${chip(e === x, EQ[x][0], EQ[x][1])}>${x}</button>`)}</div>`; })}</${Card}>
+          ${EQS().map(x => html`<button key=${x} onClick=${() => setEqEd({ ...eqEd, [p.id]: e === x && fixe ? '' : x })} aria-label=${'Équipe ' + x + ' pour ' + p.prenom + ' ' + p.nom} className=${'w-9 h-9 rounded-lg border-2 text-xs font-black ' + (e === x && !fixe ? 'opacity-40' : '')} style=${chip(e === x, EQ[x][0], EQ[x][1])}>${x}</button>`)}</div>`; })}</${Card}>
       ${nbEq > 0 && html`<div className="sticky bottom-3 grid grid-cols-[auto_1fr] gap-2"><button onClick=${() => setEqEd({})} disabled=${busy} className="h-12 px-4 rounded-xl border-2 border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 font-bold text-sm">Annuler</button>
         <${Btn} onClick=${sauverEq} c="bg-orange-600" disabled=${busy}>${busy ? 'Enregistrement…' : 'Enregistrer les équipes ' + an + ' (' + nbEq + ')'}</${Btn}></div>`}`}
+    ${rot && (() => { const auto = cycle(rot.dep), cy = auto || cycle(rot.dep, rot.P); return html`<${Sheet} titre="Prolonger la rotation" close=${() => setRot(null)}>
+      <label className="text-sm font-bold">À partir du <input type="date" value=${rot.dep} min=${an + '-01-01'} max=${an + '-12-31'} onInput=${e => e.target.value && setRot({ ...rot, dep: e.target.value })} className="mt-1 w-full h-12 rounded-xl border-2 border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3"/></label>
+      ${!auto && html`<div className="rounded-xl bg-amber-50 dark:bg-amber-950 text-amber-900 dark:text-amber-200 p-3 text-sm flex flex-col gap-2"><span>Pas encore deux cycles complets avant le ${fr(rot.dep)} : indiquez la durée du cycle à répéter.</span>
+        <label className="flex items-center gap-2 font-bold">Répéter les <input type="number" min="2" max="120" value=${rot.P || ''} onInput=${e => setRot({ ...rot, P: +e.target.value })} aria-label="Durée du cycle en jours" className="w-20 h-10 rounded-lg border-2 border-amber-300 bg-white dark:bg-gray-900 px-2 text-center"/> derniers jours</label>
+        <div className="flex flex-wrap gap-1">${[...new Set([NB_EQ * 7, 28, NB_EQ * 2, 35])].map(P => html`<button key=${P} onClick=${() => setRot({ ...rot, P })} className=${'h-8 px-2 rounded-lg border text-xs font-bold ' + (rot.P === P ? 'bg-amber-600 text-white border-amber-600' : 'border-amber-300')}>${P} j${P === NB_EQ * 7 ? ' (' + NB_EQ + ' semaines)' : ''}</button>`)}</div></div>`}
+      ${cy ? html`<div className="rounded-xl bg-orange-50 dark:bg-orange-950 p-3 text-sm"><b>${cy.force ? 'Cycle choisi' : 'Cycle trouvé'} : ${cy.P} jours</b> · ${cy.eqs.length} équipe${cy.eqs.length > 1 ? 's' : ''} (${cy.eqs.map(e => 'E' + e).join(', ')})<div className="flex gap-0.5 mt-2 flex-wrap">${cy.modele.map((e, i) => html`<span key=${i} className="w-4 h-4 rounded-sm" style=${{ background: e ? EQ[e][0] : '#e5e7eb' }}></span>`)}</div><div className="text-xs text-gray-500 mt-1">Modèle : les ${cy.P} jours avant le ${fr(cy.fin)}.</div></div>`
+        : null}
+      <div className="text-xs text-gray-500">Si la rotation change en cours d’année (passage à 5 équipes…), saisissez à la main les premières semaines de la nouvelle rotation, puis prolongez à partir du jour qui suit.</div>
+      <${Btn} onClick=${remplirRotation} c="bg-orange-600" disabled=${!cy}>Remplir jusqu’au 31/12/${an}</${Btn}></${Sheet}>`; })()}
     ${col && html`<${Sheet} titre=${'Coller le planning ' + an} close=${() => setCol(null)}>
-      <div className="text-xs text-gray-500">12 lignes, une par mois (janvier → décembre), un chiffre par jour : 1 à 4 = équipe, 0 = aucune. Comme dans le planning PDF.</div>
+      <div className="text-xs text-gray-500">12 lignes, une par mois (janvier → décembre), un chiffre par jour : 1 à ${NB_EQ} = équipe, 0 = aucune. Comme dans le planning PDF.</div>
       <textarea value=${col.t} onInput=${e => setCol({ t: e.target.value })} rows="12" placeholder=${'0114433222114433322114443322111\n4433222114433322114443322111\n…'} aria-label="Planning à coller" className="w-full rounded-xl border-2 border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-3 font-mono text-xs"></textarea>
       <${Btn} onClick=${coller} c="bg-orange-600" disabled=${!col.t.trim()}>Remplir ${an}</${Btn}></${Sheet}>`}
   </div>`;
@@ -1747,7 +1779,7 @@ function Parametrage({ back, moi }) {
     ${tab === 'qualifs' && (!c ? html`<${Spinner}/>` : html`${btnAjout}${Input({ placeholder: 'Rechercher un nom', value: q, onInput: e => setQ(e.target.value) })}
       <div className="overflow-x-auto rounded-2xl bg-white dark:bg-gray-800 shadow-sm"><table className="text-xs border-collapse"><thead><tr><th className="sticky left-0 bg-blue-900 text-white p-2 text-left min-w-[130px]">Personnel ↓</th><th className="bg-blue-900 text-white p-1">Équipe</th>${QUALIFS.map(t => html`<th key=${t} className="bg-blue-900 text-white p-1 font-bold w-16 align-bottom">${t}</th>`)}</tr></thead>
         <tbody>${c.filter(x => (x.prenom + ' ' + x.nom).toLowerCase().includes(q.toLowerCase())).map(x => html`<tr key=${x.id} className="border-t border-gray-100 dark:border-gray-700"><td className="sticky left-0 bg-white dark:bg-gray-800 p-2 font-bold whitespace-nowrap">${x.prenom} ${x.nom}</td>
-          <td className="p-1"><select value=${x.equipe || ''} onChange=${e => majEquipe(x, e.target.value)} className="h-8 rounded-lg border border-gray-300 bg-transparent px-1"><option value="">—</option>${['1', '2', '3', '4'].map(e => html`<option key=${e} value=${e}>E${e}</option>`)}</select></td>
+          <td className="p-1"><select value=${x.equipe || ''} onChange=${e => majEquipe(x, e.target.value)} className="h-8 rounded-lg border border-gray-300 bg-transparent px-1"><option value="">—</option>${EQS().map(e => html`<option key=${e} value=${e}>E${e}</option>`)}</select></td>
           ${QUALIFS.map(t => { const on = (x.qualifs || []).includes(t); return html`<td key=${t} className="text-center p-1"><button onClick=${() => toggleQualif(x, t)} className=${'w-8 h-8 rounded-lg border-2 ' + (on ? 'bg-blue-700 border-blue-700 text-white' : 'border-gray-300')}>${on ? '✓' : ''}</button></td>`; })}</tr>`)}</tbody></table></div>
       <div className="text-xs text-gray-500">La garde volante se règle dans l’onglet Comptes du tableur, colonne « Garde volante » (ex. : 1-3:E1, 4-6:E3).</div>`)}
     ${tab === 'fichiers' && (!fc ? html`<${Spinner}/>` : html`<div className="text-xs text-gray-500">L’appli ne recopie pas les données du centre : elle lit et remplit ces fichiers. Les kits, le matériel et les stocks se gèrent donc ici.</div>
@@ -1791,7 +1823,7 @@ function Parametrage({ back, moi }) {
     <label className="text-sm font-bold">Intervalle (en semaines) ${Input({ inputMode: 'numeric', value: nf.intervalle, onInput: e => setNf({ ...nf, intervalle: e.target.value }) })}</label>
     <div className="text-xs text-gray-500">L’appli crée le formulaire Google, sa feuille de réponses et la ligne dans « Liste fiches ». Ajoutez ensuite les zones et les équipements avec « Modifier ».</div>
     <${Btn} onClick=${async () => { setNf({ ...nf, busy: true }); try { setFi(await api('creerFiche', J(), nf.nom, nf.modele, nf.intervalle)); setNf(null); } catch (e) { alert(e); setNf({ ...nf, busy: false }); } }} c="bg-marine" disabled=${!nf.nom.trim() || nf.busy}>${nf.busy ? 'Création…' : 'Créer la fiche'}</${Btn}></${Sheet}>`}
-  ${nc && html`<${Sheet} titre="Ajouter une personne" close=${() => setNc(null)}>${Input({ placeholder: 'Prénom', value: nc.prenom, onInput: e => setNc({ ...nc, prenom: e.target.value }) })}${Input({ placeholder: 'Nom', value: nc.nom, onInput: e => setNc({ ...nc, nom: e.target.value }) })}<div className="text-sm font-bold">Équipe</div>${Chips({ val: nc.equipe, set: v => setNc({ ...nc, equipe: v }), items: ['1', '2', '3', '4'] })}
+  ${nc && html`<${Sheet} titre="Ajouter une personne" close=${() => setNc(null)}>${Input({ placeholder: 'Prénom', value: nc.prenom, onInput: e => setNc({ ...nc, prenom: e.target.value }) })}${Input({ placeholder: 'Nom', value: nc.nom, onInput: e => setNc({ ...nc, nom: e.target.value }) })}<div className="text-sm font-bold">Équipe</div>${Chips({ val: nc.equipe, set: v => setNc({ ...nc, equipe: v }), items: EQS() })}
     ${Input({ placeholder: 'Matricule (code de connexion, facultatif)', inputMode: 'numeric', type: 'password', autoComplete: 'off', value: nc.code, onInput: e => setNc({ ...nc, code: e.target.value }) })}
     <div className="text-xs text-gray-500">Identifiant de connexion : ${nc.prenom && nc.nom ? (nc.prenom + '.' + nc.nom).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z.-]/g, '') : 'prénom.nom'}. Rôles et qualifications se cochent ensuite dans les tableaux.</div>
     <${Btn} onClick=${async () => { try { setC(await api('ajouterCompte', J(), nc.prenom, nc.nom, nc.equipe, nc.code)); setNc(null); } catch (e) { alert(e); } }} c="bg-gray-700" disabled=${!nc.prenom || !nc.nom}>Ajouter</${Btn}></${Sheet}>`}
@@ -1898,7 +1930,7 @@ function App() {
   const nav0 = (() => { try { const n = JSON.parse(sessionStorage.getItem('nav') || 'null'); return n && Date.now() - n.t < 3600e3 ? n : null; } catch (e) { return null; } })();
   const [moi, setMoi] = useState(null), [ready, setReady] = useState(false), [page, setPage] = useState(nav0 ? nav0.page : 'accueil'), [ficheNom, setFicheNom] = useState(nav0 ? nav0.fiche : ''), [dark, setDark] = useState(store.get('theme') === 'dark');
   useEffect(() => { document.documentElement.classList.toggle('dark', dark); store.set('theme', dark ? 'dark' : 'light'); }, [dark]);
-  useEffect(() => { const j = store.get('jeton'); if (!j) { setReady(true); return; } api('moi', j).then(m => { setMoi(m); setReady(true); }).catch(() => { store.set('jeton', null); setReady(true); }); }, []);
+  useEffect(() => { const j = store.get('jeton'); if (!j) { setReady(true); return; } api('moi', j).then(m => { NB_EQ = m.nbEquipes || 4; setMoi(m); setReady(true); }).catch(() => { store.set('jeton', null); setReady(true); }); }, []);
   useEffect(() => { window.scrollTo(0, 0); try { sessionStorage.setItem('nav', JSON.stringify({ page, fiche: ficheNom, t: Date.now() })); } catch (e) {} }, [page, ficheNom]);
   // données plus récentes arrivées du serveur : l'écran se met à jour seul si on n'a encore rien touché, sinon un bouton le propose
   const [rev, setRev] = useState(0), [maj, setMaj] = useState(false), touche = useRef(false);
@@ -1908,7 +1940,7 @@ function App() {
   useEffect(() => { const f = () => { if (touche.current) setMaj(true); else setRev(r => r + 1); }; window.addEventListener('donneesFraiches', f); return () => window.removeEventListener('donneesFraiches', f); }, []);
   const logout = () => { store.set('jeton', null); setMoi(null); setPage('accueil'); };
   if (!ready) return html`<${Spinner}/>`;
-  if (!moi) return html`<${Connexion} onOk=${m => { setMoi(m); setPage('accueil'); }}/>`;
+  if (!moi) return html`<${Connexion} onOk=${m => { NB_EQ = m.nbEquipes || 4; setMoi(m); setPage('accueil'); }}/>`;
   const home = () => setPage('accueil'), p = { back: home, moi, go: setPage };
   return html`<${React.Fragment} key=${page + ':' + rev}>${ecran()}${maj && html`<button onClick=${() => { setMaj(false); setRev(r => r + 1); }} className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 h-11 px-5 rounded-full bg-nuit text-white text-sm font-bold shadow-lg">🔄 Nouvelles données · Actualiser</button>`}<//>`;
   function ecran() {
