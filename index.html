@@ -366,17 +366,46 @@ function usePhotoEnCours() {
   useEffect(() => { const f = () => setN(nbPhotos); f(); window.addEventListener('photos', f); return () => window.removeEventListener('photos', f); }, []);
   return n > 0;
 }
+// caméra dans la page : le téléphone ne quitte pas l'appli, la saisie n'est pas perdue
+const cameraDispo = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) && window.top === window;
+function Camera({ close, garder }) {
+  const video = useRef(null), flux = useRef(null), [err, setErr] = useState(''), [pret, setPret] = useState(false), [img, setImg] = useState(null);
+  const stop = () => { if (flux.current) flux.current.getTracks().forEach(t => t.stop()); flux.current = null; };
+  useEffect(() => { if (img || err) return; let fini = false;
+    navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } })
+      .then(f => { if (fini) { f.getTracks().forEach(t => t.stop()); return; } flux.current = f; const v = video.current; v.muted = true; v.srcObject = f; return v.play(); })
+      .catch(x => { if (fini) return; stop(); setErr(x && x.name === 'NotAllowedError' ? 'La caméra n’est pas autorisée pour cette page. Autorisez-la dans les réglages du navigateur, ou choisissez une photo dans la galerie.' : 'La caméra ne s’ouvre pas sur cet appareil. Choisissez une photo dans la galerie.'); });
+    return () => { fini = true; stop(); }; }, [img, err]);
+  const prendre = () => { const v = video.current; if (!v || !v.videoWidth) return;
+    const k = Math.min(1, 1600 / Math.max(v.videoWidth, v.videoHeight)), cv = document.createElement('canvas'); cv.width = v.videoWidth * k; cv.height = v.videoHeight * k;
+    cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height); setPret(false); setImg(cv.toDataURL('image/jpeg', 0.8)); };
+  const b = 'h-12 px-5 rounded-2xl font-title font-black ';
+  return ReactDOM.createPortal(html`<div role="dialog" aria-label="Prendre une photo" className="fixed inset-0 z-50 bg-black text-white flex flex-col">
+    <div className="flex-1 min-h-0 flex items-center justify-center">${err ? html`<div className="p-8 text-center font-semibold">${err}</div>`
+      : img ? html`<img src=${img} alt="Photo prise" className="max-w-full max-h-full object-contain"/>`
+      : html`<video ref=${video} playsInline autoPlay muted onLoadedData=${() => setPret(true)} className="max-w-full max-h-full object-contain"></video>`}</div>
+    <div className="p-4 pb-8 flex items-center justify-center gap-4">
+      ${img ? html`<button type="button" onClick=${() => setImg(null)} className=${b + 'bg-gray-700'}>Refaire</button><button type="button" onClick=${() => garder(img.split(',')[1])} className=${b + 'bg-sapin'}>Garder</button>`
+        : html`<button type="button" onClick=${close} className=${b + 'bg-gray-700'}>${err ? 'Fermer' : 'Annuler'}</button>${!err && html`<button type="button" onClick=${prendre} disabled=${!pret} aria-label="Déclencher" className="w-20 h-20 rounded-full bg-white border-8 border-gray-400 disabled:opacity-40 active:scale-95 transition"></button>`}`}
+    </div></div>`, document.body);
+}
 function Photo({ nom, val, set }) {
   const [busy, setBusy] = useState(false), dernier = useRef(set);
   dernier.current = set; // le texte saisi pendant l'envoi de la photo est conservé
-  const pick = async e => { const f = e.target.files && e.target.files[0]; if (!f) return; setBusy(true); majPhotos(1);
-    try { let b; try { b = await reduire(f); } catch (x) { alert('Photo illisible. Prenez-la avec l’appareil photo du téléphone, puis choisissez-la dans la galerie.'); return; }
+  const [cam, setCam] = useState(false);
+  // lire : donne la photo réduite (base64)
+  const envoyer = async lire => { setBusy(true); majPhotos(1);
+    try { let b; try { b = await lire(); } catch (x) { alert('Photo illisible. Choisissez-en une autre dans la galerie.'); return; }
       const u = await api('sauverPhoto', J(), nom, b, 'image/jpeg'); dernier.current(u); } catch (x) { alert('La photo n’est pas partie : ' + (x && x.message || x)); } finally { setBusy(false); majPhotos(-1); } };
+  const pick = e => { const f = e.target.files && e.target.files[0]; if (f) envoyer(() => reduire(f)); };
   const cls = 'inline-flex items-center gap-1.5 h-10 px-3 rounded-xl border-2 text-sm font-bold cursor-pointer ';
   if (busy) return html`<span className=${cls + 'border-gray-200 text-gray-500 self-start'}>Envoi de la photo…</span>`;
   if (val) return html`<span className="flex items-center gap-2 self-start"><span className=${cls + 'border-sapin text-sapin'}>📷 Photo jointe</span><button onClick=${() => set('')} className="text-xs font-bold text-red-600 underline">Retirer</button></span>`;
-  return html`<span className="flex flex-col gap-1 self-start">
-    <label className=${cls + 'border-gray-200 dark:border-gray-700'}>🖼️ Galerie<input type="file" accept="image/*" className="hidden" onChange=${pick}/></label><span className="text-xs text-gray-500 dark:text-gray-400">Prenez la photo avant, puis choisissez-la ici.</span></span>`;
+  return html`<span className="flex flex-col gap-1 self-start"><span className="flex flex-wrap gap-2">
+    ${cameraDispo && html`<button type="button" onClick=${() => setCam(true)} className=${cls + 'border-gray-200 dark:border-gray-700'}>📷 Prendre une photo</button>`}
+    <label className=${cls + 'border-gray-200 dark:border-gray-700'}>🖼️ Galerie<input type="file" accept="image/*" className="hidden" onChange=${pick}/></label></span>
+    ${!cameraDispo && html`<span className="text-xs text-gray-500 dark:text-gray-400">Prenez la photo avant, puis choisissez-la ici.</span>`}
+    ${cam && html`<${Camera} close=${() => setCam(false)} garder=${b => { setCam(false); envoyer(async () => b); }}/>`}</span>`;
 }
 function VoirPhoto({ url }) {
   const [src, setSrc] = useState(null), [open, setOpen] = useState(false);
