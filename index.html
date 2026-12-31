@@ -139,6 +139,7 @@ function Fiche({ nom, back, moi }) {
     setRep(init); }).catch(setErr); };
   useEffect(load, []);
   const deja = useMemo(() => new Set(f ? f.dejaSignales : []), [f]);
+  const photoEnCours = usePhotoEnCours();
   const cleB = 'brouillon:' + nom;
   useEffect(() => { if (!f) return; try { const b = JSON.parse(sessionStorage.getItem(cleB) || 'null'); if (b && Date.now() - b.t < 3600e3) { setRep(r => ({ ...r, ...b.rep })); setManq(b.manq || {}); setCom(b.com || {}); } } catch (e) {} }, [f]);
   useEffect(() => { if (!f || fini) return; try { sessionStorage.setItem(cleB, JSON.stringify({ rep, manq, com, t: Date.now() })); } catch (e) {} }, [rep, manq, com]);
@@ -203,7 +204,7 @@ function Fiche({ nom, back, moi }) {
     </div>
     <div className="fixed bottom-0 inset-x-0 bg-white/95 dark:bg-gray-900/95 backdrop-blur border-t border-gray-200 dark:border-gray-800 p-3 flex gap-3 items-center z-20" style=${{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}>
       <span className="text-sm text-gray-500 flex-1">${nbManq ? html`<b className="text-red-600">${nbManq} manquant(s)</b>` : 'Tout présent'}${aRevoir.length ? ' · ' + aRevoir.length + ' à vérifier' : ''}</span>
-      <button onClick=${() => { setOkRes(false); setRecap(true); }} disabled=${aRevoir.length > 0 || oblig.length > 0} className="h-12 px-6 rounded-2xl bg-pompier text-white font-title font-black disabled:bg-gray-400 active:scale-95 transition">Envoyer</button>
+      <button onClick=${() => { setOkRes(false); setRecap(true); }} disabled=${photoEnCours || aRevoir.length > 0 || oblig.length > 0} className="h-12 px-6 rounded-2xl bg-pompier text-white font-title font-black disabled:bg-gray-400 active:scale-95 transition">${photoEnCours ? 'Photo en cours…' : 'Envoyer'}</button>
     </div>
     ${(aRevoir.length > 0 || oblig.length > 0) && html`<div className="fixed bottom-[76px] inset-x-0 text-center text-xs font-semibold text-gray-500 z-10 pointer-events-none">${oblig.length ? 'Réponse obligatoire : ' + oblig.map(q => q.titre).join(', ') : 'Vérifiez les éléments signalés la dernière fois'}</div>`}
     ${recap && html`<div className="fixed inset-0 bg-black/50 z-30 flex items-end sm:items-center justify-center" onClick=${() => !busy && setRecap(false)}>
@@ -217,7 +218,7 @@ function Fiche({ nom, back, moi }) {
           ${resolus.map(r => html`<div key=${cle(r.q, r.c)} className="flex gap-2 text-sm"><span className="text-sapin font-black">✓</span><b>${r.c}</b></div>`)}
           <label className="flex items-start gap-2 text-sm font-bold cursor-pointer"><input type="checkbox" checked=${okRes} onChange=${() => setOkRes(!okRes)} className="w-5 h-5 mt-0.5 accent-green-700"/><span>Je confirme qu’ils sont présents et en état. Ils passeront au statut « Traitée » et leurs photos seront supprimées.</span></label></div>`}
         ${err && html`<div className="text-sm text-red-700 font-semibold">${err}</div>`}
-        <button onClick=${envoyer} disabled=${busy || (resolus.length > 0 && !okRes)} className="h-13 py-3.5 rounded-2xl bg-pompier text-white font-title font-black text-lg disabled:opacity-60">${busy ? 'Envoi…' : 'Confirmer et envoyer'}</button>
+        <button onClick=${envoyer} disabled=${busy || photoEnCours || (resolus.length > 0 && !okRes)} className="h-13 py-3.5 rounded-2xl bg-pompier text-white font-title font-black text-lg disabled:opacity-60">${busy ? 'Envoi…' : 'Confirmer et envoyer'}</button>
         <button onClick=${() => setRecap(false)} disabled=${busy} className="h-11 rounded-2xl font-bold text-gray-600 dark:text-gray-300">Modifier</button>
       </div></div>`}
   </div>`;
@@ -357,15 +358,25 @@ const nomDe = moi => moi.prenom + ' ' + moi.nom.toUpperCase();
 const reduire = file => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => { const img = new Image(); img.onload = () => {
   const k = Math.min(1, 1600 / Math.max(img.width, img.height)), cv = document.createElement('canvas'); cv.width = img.width * k; cv.height = img.height * k;
   cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height); ok(cv.toDataURL('image/jpeg', 0.72).split(',')[1]); }; img.onerror = ko; img.src = r.result; }; r.onerror = ko; r.readAsDataURL(file); });
+// nombre de photos en cours d'envoi : les boutons « Envoyer » attendent qu'il soit revenu à zéro
+let nbPhotos = 0;
+const majPhotos = k => { nbPhotos = Math.max(0, nbPhotos + k); window.dispatchEvent(new Event('photos')); };
+function usePhotoEnCours() {
+  const [n, setN] = useState(nbPhotos);
+  useEffect(() => { const f = () => setN(nbPhotos); f(); window.addEventListener('photos', f); return () => window.removeEventListener('photos', f); }, []);
+  return n > 0;
+}
 function Photo({ nom, val, set }) {
-  const [busy, setBusy] = useState(false);
-  const envoi = async b => { setBusy(true); try { set(await api('sauverPhoto', J(), nom, b, 'image/jpeg')); } catch (x) { alert(x); } finally { setBusy(false); } };
-  const pick = async e => { const f = e.target.files && e.target.files[0]; if (!f) return; let b; try { b = await reduire(f); } catch (x) { alert('Photo illisible : ' + x); return; } envoi(b); };
+  const [busy, setBusy] = useState(false), dernier = useRef(set);
+  dernier.current = set; // le texte saisi pendant l'envoi de la photo est conservé
+  const pick = async e => { const f = e.target.files && e.target.files[0]; if (!f) return; setBusy(true); majPhotos(1);
+    try { let b; try { b = await reduire(f); } catch (x) { alert('Photo illisible. Prenez-la avec l’appareil photo du téléphone, puis choisissez-la dans la galerie.'); return; }
+      const u = await api('sauverPhoto', J(), nom, b, 'image/jpeg'); dernier.current(u); } catch (x) { alert('La photo n’est pas partie : ' + (x && x.message || x)); } finally { setBusy(false); majPhotos(-1); } };
   const cls = 'inline-flex items-center gap-1.5 h-10 px-3 rounded-xl border-2 text-sm font-bold cursor-pointer ';
   if (busy) return html`<span className=${cls + 'border-gray-200 text-gray-500 self-start'}>Envoi de la photo…</span>`;
   if (val) return html`<span className="flex items-center gap-2 self-start"><span className=${cls + 'border-sapin text-sapin'}>📷 Photo jointe</span><button onClick=${() => set('')} className="text-xs font-bold text-red-600 underline">Retirer</button></span>`;
-  return html`<span className="flex flex-wrap gap-2 self-start">
-    <label className=${cls + 'border-gray-200 dark:border-gray-700'}>🖼️ Galerie<input type="file" accept="image/*" className="hidden" onChange=${pick}/></label></span>`;
+  return html`<span className="flex flex-col gap-1 self-start">
+    <label className=${cls + 'border-gray-200 dark:border-gray-700'}>🖼️ Galerie<input type="file" accept="image/*" className="hidden" onChange=${pick}/></label><span className="text-xs text-gray-500 dark:text-gray-400">Prenez la photo avant, puis choisissez-la ici.</span></span>`;
 }
 function VoirPhoto({ url }) {
   const [src, setSrc] = useState(null), [open, setOpen] = useState(false);
@@ -406,6 +417,7 @@ function FormView({ url, back, color = 'bg-teal-700', titre }) {
 function Anomalie({ back, moi }) {
   const [o, setOraw] = useState(() => { try { return JSON.parse(sessionStorage.getItem('brouillon:anomalie')) || { Concerne: 'Véhicule', Véhicule: 'VSSUAP' }; } catch (e) { return { Concerne: 'Véhicule', Véhicule: 'VSSUAP' }; } });
   const setO = v => { setOraw(v); try { sessionStorage.setItem('brouillon:anomalie', JSON.stringify(v)); } catch (e) {} };
+  const photoEnCours = usePhotoEnCours();
   const [busy, setBusy] = useState(false), [ok, setOk] = useState(false);
   const send = async () => { setBusy(true); try { await api('ajouter', J(), 'Anomalies', { ...o, Date: today(), Par: nomDe(moi), Statut: 'Ouverte' }); setOk(true); try { sessionStorage.removeItem('brouillon:anomalie'); } catch (e) {} } catch (x) { alert(x); } finally { setBusy(false); } };
   if (ok) return html`<${Page} titre="Signaler une anomalie" back=${back} color="bg-rose-600"><div className="flex flex-col items-center gap-4 p-10 text-center"><div className="font-title font-black text-2xl">Anomalie envoyée</div><p className="text-gray-500">Elle apparaît dans Anomalies.</p><${Btn} onClick=${back} c="bg-nuit">Retour</${Btn}></div></${Page}>`;
@@ -414,7 +426,7 @@ function Anomalie({ back, moi }) {
       ${o.Concerne !== 'Centre' && Chips({ val: o['Véhicule'], set: v => setO({ ...o, Véhicule: v }), items: ['VSSUAP', 'FPT', 'VTU', 'VLU', 'Autre'] })}
       ${Input({ placeholder: 'Élément concerné (ex. : insufflateur adulte)', value: o['Élément'] || '', onInput: e => setO({ ...o, Élément: e.target.value }) })}</${Card}>
     <${Card}><div className="text-sm font-bold">Description</div>${Area({ value: o.Description || '', onInput: e => setO({ ...o, Description: e.target.value }) })}<${Photo} nom=${o['Élément'] || 'anomalie'} val=${o.Photo} set=${v => setO({ ...o, Photo: v })}/></${Card}>
-    <${Btn} onClick=${send} disabled=${busy || !o.Description}>${busy ? 'Envoi…' : 'Envoyer l’anomalie'}</${Btn}>
+    <${Btn} onClick=${send} disabled=${busy || photoEnCours || !o.Description}>${busy ? 'Envoi…' : photoEnCours ? 'Photo en cours d’envoi…' : 'Envoyer l’anomalie'}</${Btn}>
   </${Wrap}></${Page}>`;
 }
 
@@ -1324,6 +1336,7 @@ function Sondages({ back, moi, go }) {
 // ---------- casernement (bâtiment) ----------
 const LIEUX = ['Remise', 'Vestiaires', 'Douches', 'Cuisine', 'Bureau', 'Salle de cours', 'Chambres', 'Extérieur', 'Autre'];
 function Casernement({ back, moi, bascule, onCount }) {
+  const photoEnCours = usePhotoEnCours();
   const [l, setL, err, load] = useLoad('table', ['Casernement']);
   useEffect(() => { if (l && onCount) onCount(l.filter(r => r.Statut !== 'Fait').length); }, [l]);
   const [tab, setTab] = useState('afaire'), [n, setN] = useState(null);
@@ -1349,7 +1362,7 @@ function Casernement({ back, moi, bascule, onCount }) {
       ${Area({ placeholder: 'Description (facultatif)', value: n.Description, onInput: e => setN({ ...n, Description: e.target.value }) })}
       ${Chips({ val: n.Urgence, set: x => setN({ ...n, Urgence: x }), items: ['Normal', 'Urgent'] })}
       <${Photo} nom=${'casernement ' + (n.Objet || '')} val=${n.Photo} set=${u => setN({ ...n, Photo: u })}/>
-      <${Btn} onClick=${add} c="bg-amber-800" disabled=${!n.Objet}>Envoyer</${Btn}></${Sheet}>`}
+      <${Btn} onClick=${add} c="bg-amber-800" disabled=${!n.Objet || photoEnCours}>${photoEnCours ? 'Photo en cours d’envoi…' : 'Envoyer'}</${Btn}></${Sheet}>`}
   </${Page}>`;
 }
 
