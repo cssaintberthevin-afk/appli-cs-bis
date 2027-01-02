@@ -153,7 +153,10 @@ function Fiche({ nom, back, moi }) {
   const qs = f.sections.flatMap(s => s.questions);
   const cle = (q, c) => q.id + '|' + c;
   const nbManq = Object.keys(manq).filter(k => manq[k] === 'M').length;
-  const aRevoir = qs.filter(q => q.type === 'manquant').flatMap(q => q.choix.filter(c => deja.has(cle(q, c)) && !manq[cle(q, c)]));
+  // chaque élément doit être coché : coche verte ou croix rouge
+  const restants = qs.filter(q => q.type === 'manquant').flatMap(q => q.choix.map(c => cle(q, c)).filter(k => !manq[k]));
+  const aRevoir = restants.filter(k => deja.has(k));
+  const allerSuivant = () => { const e = [...document.querySelectorAll('[data-item]')].find(x => x.dataset.item === restants[0]); if (e) e.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
   const manquants = qs.filter(q => q.type === 'manquant').flatMap(q => q.choix.filter(c => manq[cle(q, c)] === 'M').map(c => ({ q, c })));
   const resolus = qs.filter(q => q.type === 'manquant').flatMap(q => q.choix.filter(c => deja.has(cle(q, c)) && manq[cle(q, c)] === 'P').map(c => ({ q, c })));
   const oblig = qs.filter(q => q.obligatoire && q.role !== 'nom' && q.type !== 'manquant' && !rep[q.id]);
@@ -174,9 +177,9 @@ function Fiche({ nom, back, moi }) {
     return html`<div className="flex flex-wrap gap-1.5">${a.map(i => html`<button key=${i} onClick=${() => set(q.id, i)} className=${'w-10 h-10 rounded-xl font-black border-2 transition ' + (rep[q.id] === i ? 'bg-marine border-marine text-white' : 'bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-700')}>${i}</button>`)}</div>`; };
   const Item = ({ q, c }) => { const k = cle(q, c), v = manq[k], was = deja.has(k), st = f.statuts[nom + '|' + c];
     const border = v === 'M' ? 'border-l-red-600' : v === 'P' ? 'border-l-sapin' : was ? 'border-l-amber-500' : 'border-l-gray-200 dark:border-l-gray-700';
-    return html`<div key=${k} className=${'rounded-2xl bg-white dark:bg-gray-800 border-l-[6px] ' + border + ' p-3 flex flex-col gap-2 shadow-sm'}>
+    return html`<div key=${k} data-item=${k} className=${'rounded-2xl bg-white dark:bg-gray-800 border-l-[6px] ' + border + ' p-3 flex flex-col gap-2 shadow-sm'}>
       <div className="flex items-center gap-3"><div className="flex-1 min-w-0"><div className="font-bold text-[15px] leading-snug">${c}</div>
-        <div className=${'text-xs font-bold ' + (v === 'M' ? 'text-red-600' : v === 'P' ? 'text-sapin' : was ? 'text-amber-600' : 'text-gray-400')}>${v === 'M' ? 'Manquant ou HS' : v === 'P' ? 'Présent' : was ? 'Signalé la dernière fois : à vérifier' : 'Présent par défaut'}</div></div>
+        <div className=${'text-xs font-bold ' + (v === 'M' ? 'text-red-600' : v === 'P' ? 'text-sapin' : was ? 'text-amber-600' : 'text-gray-400')}>${v === 'M' ? 'Manquant ou HS' : v === 'P' ? 'Présent' : was ? 'Signalé la dernière fois : à vérifier' : 'À cocher'}</div></div>
         <button onClick=${() => setManq({ ...manq, [k]: 'P' })} aria-label="Présent" className=${'w-12 h-12 rounded-xl border-2 flex items-center justify-center transition ' + (v === 'P' ? 'bg-sapin border-sapin text-white' : 'border-gray-200 dark:border-gray-600 text-sapin')}><${Ico} n="check" w=${3}/></button>
         <button onClick=${() => setManq({ ...manq, [k]: 'M' })} aria-label="Manquant ou HS" className=${'w-12 h-12 rounded-xl border-2 flex items-center justify-center transition ' + (v === 'M' ? 'bg-red-600 border-red-600 text-white' : 'border-gray-200 dark:border-gray-600 text-red-600')}><${Ico} n="x" w=${3}/></button></div>
       ${st && st.statut && st.statut !== 'Ouverte' && html`<div className="text-xs font-bold rounded-lg px-2 py-1 bg-amber-50 text-amber-800 dark:bg-amber-950 dark:text-amber-200 self-start">${st.statut}${st.note ? ' · ' + st.note : ''}</div>`}
@@ -203,10 +206,10 @@ function Fiche({ nom, back, moi }) {
       </section>`)}
     </div>
     <div className="fixed bottom-0 inset-x-0 bg-white/95 dark:bg-gray-900/95 backdrop-blur border-t border-gray-200 dark:border-gray-800 p-3 flex gap-3 items-center z-20" style=${{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}>
-      <span className="text-sm text-gray-500 flex-1">${nbManq ? html`<b className="text-red-600">${nbManq} manquant(s)</b>` : 'Tout présent'}${aRevoir.length ? ' · ' + aRevoir.length + ' à vérifier' : ''}</span>
-      <button onClick=${() => { setOkRes(false); setRecap(true); }} disabled=${photoEnCours || aRevoir.length > 0 || oblig.length > 0} className="h-12 px-6 rounded-2xl bg-pompier text-white font-title font-black disabled:bg-gray-400 active:scale-95 transition">${photoEnCours ? 'Photo en cours…' : 'Envoyer'}</button>
+      <span className="text-sm text-gray-500 flex-1">${nbManq ? html`<b className="text-red-600">${nbManq} manquant(s)</b>` : restants.length ? '' : 'Tout présent'}${nbManq && restants.length ? ' · ' : ''}${restants.length > 0 && html`<button onClick=${allerSuivant} className="min-h-[44px] font-bold text-marine dark:text-blue-300 underline text-left">${restants.length} à cocher ↓</button>`}</span>
+      <button onClick=${() => { setOkRes(false); setRecap(true); }} disabled=${photoEnCours || restants.length > 0 || oblig.length > 0} className="h-12 px-6 rounded-2xl bg-pompier text-white font-title font-black disabled:bg-gray-400 active:scale-95 transition">${photoEnCours ? 'Photo en cours…' : 'Envoyer'}</button>
     </div>
-    ${(aRevoir.length > 0 || oblig.length > 0) && html`<div className="fixed bottom-[76px] inset-x-0 text-center text-xs font-semibold text-gray-500 z-10 pointer-events-none">${oblig.length ? 'Réponse obligatoire : ' + oblig.map(q => q.titre).join(', ') : 'Vérifiez les éléments signalés la dernière fois'}</div>`}
+    ${(restants.length > 0 || oblig.length > 0) && html`<div className="fixed bottom-[76px] inset-x-0 text-center text-xs font-semibold text-gray-500 z-10 pointer-events-none px-3"><span className="inline-block rounded-full bg-white dark:bg-gray-800 shadow px-3 py-1">${oblig.length ? 'Réponse obligatoire : ' + oblig.map(q => q.titre).join(', ') : 'Cochez chaque élément : ✓ présent ou ✕ manquant / HS'}</span></div>`}
     ${recap && html`<div className="fixed inset-0 bg-black/50 z-30 flex items-end sm:items-center justify-center" onClick=${() => !busy && setRecap(false)}>
       <div className="sheet w-full sm:max-w-md bg-white dark:bg-gray-900 rounded-t-3xl sm:rounded-3xl p-5 flex flex-col gap-3 max-h-[85vh] overflow-y-auto" onClick=${e => e.stopPropagation()}>
         <div className="font-title font-black text-xl">Récapitulatif</div>
